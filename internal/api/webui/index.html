@@ -339,7 +339,20 @@
   $("clearLog").onclick = () => { $("log").textContent = ""; };
   $("refreshInbox").onclick = refreshInbox;
 
-  // Boot.
+  // Boot: aceita a API key no fragmento da URL (#k=...) para onboarding em um
+  // clique. O fragmento não é enviado ao servidor e é removido da barra de
+  // endereço depois de salvo no localStorage deste navegador.
+  try {
+    const hashParams = new URLSearchParams((location.hash || "").replace(/^#/, ""));
+    const hashKey = (hashParams.get("k") || hashParams.get("key") || "").trim();
+    if (hashKey) {
+      state.key = hashKey;
+      localStorage.setItem("waGatewayKey", hashKey);
+      history.replaceState(null, "", location.pathname + location.search);
+    }
+  } catch (error) {
+    // Fragmento malformado é ignorado; a chave pode ser digitada manualmente.
+  }
   if (state.key) $("apiKey").value = state.key;
   poll();
   state.timer = setInterval(poll, 2500);
