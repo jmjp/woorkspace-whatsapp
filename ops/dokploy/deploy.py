@@ -354,6 +354,17 @@ def main() -> int:
     state["git_url"] = GIT_URL
     state.setdefault("version", "1.0.0")
 
+    # Persiste no estado os segredos de webhook passados por ambiente, para que
+    # `env`/`apply` seguintes não os percam (o arquivo é gitignored).
+    for env_name, key in (
+        ("WOORKSPACE_WHATSAPP_WEBHOOK_URL", "webhook_url"),
+        ("WOORKSPACE_WHATSAPP_WEBHOOK_SECRET", "webhook_secret"),
+        ("WOORKSPACE_WHATSAPP_WEBHOOK_KEY", "webhook_key"),
+    ):
+        value = (os.environ.get(env_name) or "").strip()
+        if value:
+            state[key] = value
+
     if args.command == "apply":
         state["api_key"] = ensure_api_key(state)
         project = ensure_project(client, state)
