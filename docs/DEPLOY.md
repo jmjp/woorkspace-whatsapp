@@ -72,6 +72,7 @@ Dockerfile, variáveis de ambiente, volume `/data`, domínio com HTTPS e dispara
 | `WOORKSPACE_WHATSAPP_WEBHOOK_URL` | — | `GATEWAY_WEBHOOK_URL` (opcional) |
 | `WOORKSPACE_WHATSAPP_WEBHOOK_SECRET` | — | `GATEWAY_WEBHOOK_SECRET` (obrigatório se a URL existir) |
 | `WOORKSPACE_WHATSAPP_WEBHOOK_KEY` | — | `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...` (chave `whk_...` do receiver do woorkspace) |
+| `WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS` | `message.received` | `GATEWAY_WEBHOOK_EVENTS` (ex.: `message.received,message.receipt`; recibos são opt-in) |
 
 ### Execução
 
@@ -93,10 +94,10 @@ Ao final, o script:
 - imprime a API key (gerada ou fornecida via `WOORKSPACE_WHATSAPP_API_KEY`) no final da execução;
 - imprime a URL do painel do gateway (`https://<domínio>/ui`).
 
-> **Segurança:** `state.local.json` contém a API key gerada e, se você optar por guardá-los ali,
-> `webhook_secret`/`webhook_key`. Trate como segredo, não comite e não cole em tickets. O comando
-> `state` mostra o estado ocultando `webhook_secret` e `webhook_key`; `apply` imprime a API key
-> apenas no final, de propósito.
+> **Segurança:** `state.local.json` contém a API key gerada e, quando persistidos, `webhook_url`,
+> `webhook_secret`, `webhook_key` e `webhook_events`. Trate como segredo, não comite e não cole em
+> tickets. O comando `state` mostra o estado ocultando `webhook_secret` e `webhook_key`; `apply`
+> imprime a API key apenas no final, de propósito.
 
 ### Comandos disponíveis
 
@@ -121,8 +122,9 @@ e ajuste o script/versão.
 4. **Build** `dockerfile`: `Dockerfile`, contexto `.`, cache desabilitado e build arg
    `VERSION=<state.version>` (`1.0.0` por padrão; aparece em `/healthz`).
 5. **Ambiente** (`createEnvFile`): as variáveis da tabela abaixo, incluindo a API key gerada e,
-   quando informados, `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET` e
-   `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...`.
+   quando informados, `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET`,
+   `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...` e `GATEWAY_WEBHOOK_EVENTS` (padrão
+   `message.received`).
 6. **Volume** nomeado em `/data` (nome `<appName>-data`, normalmente
    `woorkspace-whatsapp-data`).
 7. **Domínio** `whatsapp.13.140.236.19.sslip.io` na porta `8080`, `https: true`,
@@ -131,12 +133,15 @@ e ajuste o script/versão.
 
 > **Webhook no script:** o `build_env` inclui `GATEWAY_WEBHOOK_URL`/`GATEWAY_WEBHOOK_SECRET`
 > quando `WOORKSPACE_WHATSAPP_WEBHOOK_URL` e `WOORKSPACE_WHATSAPP_WEBHOOK_SECRET` estão definidas
-> (ou salvas como `webhook_url`/`webhook_secret` no estado) e adiciona
+> (ou salvas como `webhook_url`/`webhook_secret` no estado), adiciona
 > `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...` quando `WOORKSPACE_WHATSAPP_WEBHOOK_KEY` (ou
-> `webhook_key` no estado) existe. As variáveis de ambiente não são gravadas automaticamente no
-> estado: passe as três em **toda** execução de `apply`/`env` ou mantenha os campos no
-> `state.local.json`; caso contrário o ambiente reaplicado fica sem webhook. Sem a `X-Woo-Key`, o
-> receptor do woorkspace responde `401`.
+> `webhook_key` no estado) existe e grava `GATEWAY_WEBHOOK_EVENTS` (padrão `message.received`,
+> sobrescrito por `WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS`/`webhook_events` no estado). O script
+> **persiste** `webhook_url`, `webhook_secret`, `webhook_key` e `webhook_events` no
+> `state.local.json` quando passados por ambiente em `env`/`apply`; depois disso, as próximas
+> execuções reutilizam os valores sem precisar reexportá-los. Sem a `X-Woo-Key`, o receptor do woorkspace responde
+> `401`. Sem `message.receipt` em `GATEWAY_WEBHOOK_EVENTS`, recibos não são entregues (padrão
+> seguro contra loop).
 
 Depois do primeiro deploy, **pareie o número** em `https://<domínio>/ui` (veja
 [README › Como parear](../README.md#como-parear) e
@@ -192,13 +197,16 @@ GATEWAY_ALLOW_HTTP_MEDIA=false
 # GATEWAY_WEBHOOK_URL=https://api.woorkspace.com.br/hooks/<receiverID>
 # GATEWAY_WEBHOOK_SECRET=<segredo-do-hmac>
 # GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...
+# GATEWAY_WEBHOOK_EVENTS=message.received
 ```
 
 `GATEWAY_API_KEYS` é **obrigatória** e cada chave precisa ter **≥ 16 caracteres**; sem ela o
 container reinicia com erro de configuração. Se definir `GATEWAY_WEBHOOK_URL`, defina também
 `GATEWAY_WEBHOOK_SECRET`, senão o boot falha. `GATEWAY_WEBHOOK_HEADERS` é opcional, mas é o que
 carrega a `X-Woo-Key` exigida pelo receptor; formato inválido/header interno reservado derruba o
-boot. Referência completa: [`.env.example`](../.env.example) e
+boot. `GATEWAY_WEBHOOK_EVENTS` tem padrão `message.received`; valor desconhecido derruba o boot.
+Recibos (`message.receipt`) são **opt-in** e só devem ser ligados com receiver/regra separados.
+Referência completa: [`.env.example`](../.env.example) e
 [README › Configuração](../README.md#configuração).
 
 ### 4. Criar o volume persistente
@@ -266,20 +274,24 @@ Checklist mínimo:
 1. Crie o receiver no módulo de **Webhooks** do woorkspace e copie a URL
    (`https://api.woorkspace.com.br/hooks/{receiverID}`) e a chave `whk_...` exibida **uma única
    vez** na criação.
-2. Exporte as três variáveis e reaplique o ambiente:
+2. Exporte as variáveis e reaplique o ambiente:
 
    ```bash
    export WOORKSPACE_WHATSAPP_WEBHOOK_URL="https://api.woorkspace.com.br/hooks/<receiverID>"
    export WOORKSPACE_WHATSAPP_WEBHOOK_SECRET="<segredo-do-hmac>"
    export WOORKSPACE_WHATSAPP_WEBHOOK_KEY="whk_..."
+   export WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS="message.received"
 
    python ops/dokploy/deploy.py env
    python ops/dokploy/deploy.py deploy
    ```
 
-   O `env` grava `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET` e
-   `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...` no ambiente; o `deploy` aplica no container. O
-   `apply` também faz as duas etapas.
+   O `env` grava `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET`,
+   `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=...` e `GATEWAY_WEBHOOK_EVENTS` no ambiente e persiste os
+   valores no `state.local.json`; o `deploy` aplica no container. O `apply` também faz as duas
+   etapas. Mantenha `GATEWAY_WEBHOOK_EVENTS=message.received` (padrão) a menos que haja um
+   receiver/regra **separados** para recibos — habilitar `message.receipt` em uma regra que
+   responde mensagens causa loop.
 
 3. Teste e confira o receipt:
 
@@ -519,7 +531,12 @@ Veja os logs da application. Causas comuns:
 - `401` do receptor = `X-Woo-Key` ausente/errada em `GATEWAY_WEBHOOK_HEADERS` ou receiver
   revogado/desabilitado. Confira o header no ambiente do serviço e recrie o receiver se a chave
   foi perdida.
+- Recibos (`message.receipt`) não chegam por padrão: o evento precisa estar em
+  `GATEWAY_WEBHOOK_EVENTS` e ter regra/receiver que o aceitem. Não habilite recibos na mesma
+  regra que responde mensagens (loop).
 - `counters.webhooks_pending` em `/api/v1/status` crescendo = fila acumulando.
+- Muitos `message.receipt` em sequência e `counters.outbound` crescendo rápido = possível loop de
+  respostas; siga [OPERAÇÃO › Loop de respostas](OPERACAO.md#76-loop-de-respostas-mensagens-em-rajada).
 - Detalhes de autenticação/assinatura/header estão em
   [INTEGRAÇÃO › Webhook de entrada](INTEGRACAO-WOORKSPACE.md#webhook-de-entrada).
 

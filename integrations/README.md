@@ -141,5 +141,8 @@ Configuração e testes: [`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO
 - A chave `X-Woo-Key` do receiver de webhooks do woorkspace **não** fica no manifesto: ela é
   configurada no gateway via `GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...` (veja
   [`../docs/INTEGRACAO-WOORKSPACE.md#webhook-de-entrada`](../docs/INTEGRACAO-WOORKSPACE.md#webhook-de-entrada)).
+- O filtro padrão do webhook entrega apenas `message.received`. Habilitar `message.receipt` sem
+  condição `$webhook.type` na regra causa loop de respostas; mantenha recibos como opt-in e em
+  receiver/regra separados.
 - A importação por URL faz o woorkspace baixar o documento; mantenha o endpoint `/openapi.yaml`
   disponível e com TLS válido.

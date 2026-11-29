@@ -409,7 +409,8 @@ a regra responde de novo (loop). `webhook.test` é sempre entregue, mesmo que n�
 
 Recibos só devem ser habilitados (`GATEWAY_WEBHOOK_EVENTS=message.received,message.receipt`) se
 houver um **receiver e uma regra separados** que filtrem explicitamente por tipo; nunca habilite
-recibos em uma regra que responde mensagens.
+recibos em uma regra que responde mensagens. Na regra de resposta, adicione a condição
+`$webhook.type` **eq** `message.received`.
 
 Envelope:
 
@@ -590,6 +591,11 @@ woorkspace-whatsapp/
 
 **Limitações funcionais**
 
+- **Webhook e loop de respostas:** o filtro padrão entrega apenas `message.received`; habilitar
+  `message.receipt` sem filtrar `$webhook.type` na regra causa loop resposta → recibo → webhook →
+  resposta. O gateway também ignora ecos da própria conta (self-chat/endereço alternativo LID),
+  mas isso **não substitui** a condição `$webhook.type eq message.received` na regra. Runbook:
+  [OPERAÇÃO › Loop de respostas](docs/OPERACAO.md#76-loop-de-respostas-mensagens-em-rajada).
 - Não é uma API com SLA; depende da estabilidade do protocolo do WhatsApp Web.
 - Recibos podem chegar agregados e fora de ordem; o status só promove
   `sent → delivered → read`, nunca regride.

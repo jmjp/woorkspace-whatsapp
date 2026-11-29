@@ -142,6 +142,8 @@ curl -s -X POST -H "X-API-Key: $KEY" "$BASE/api/v1/pairing/logout" | jq
 | Sessão conectada | `/api/v1/status` → `whatsapp.connected` | `false` por > 5 min |
 | Sessão pareada | `whatsapp.logged_in` | `false` (exige pareamento) |
 | Fila de webhook | `counters.webhooks_pending` | crescendo por > 10 min ou > 100 |
+| Rajada de envios | `counters.outbound` (delta entre leituras) | crescimento anormal (possível loop de respostas) |
+| `message.receipt` em excesso | logs de webhook por evento | volume muito acima do normal |
 | Erros HTTP 5xx | logs JSON (`status >= 500`) | qualquer taxa sustentada |
 | 401/403 | logs | pico (segredo errado/rotação incompleta) |
 | 429 | logs | pico (automação agressiva) |
@@ -487,11 +489,62 @@ depois de ~50 min, `webhook descartado após 8 tentativas`.
 7. logs do receptor e do gateway para o mesmo `event`/horário.
 
 **Ações:** corrija URL/segredo/header do receptor e faça deploy; a fila retenta sozinha até 8
-vezes. Se os eventos já foram descartados, recupere o conteúdo via
+vezes. Falhas transitórias (ex.: HTTP `502` do receptor) são esperadas e voltam pela fila — no
+incidente, um `webhook.test` falhou duas vezes e foi entregue na 3ª tentativa; confira os logs
+`webhook entregue` (com `attempts`). Se os eventos já foram descartados, recupere o conteúdo via
 `list_inbox`/`get_message` do período ou reprocesse a origem. Alternativa de contingência:
 `list_inbox` por polling enquanto o receiver é ajustado.
 
-### 7.6 Sessão substituída (`StreamReplaced`)
+### 7.6 Loop de respostas (mensagens em rajada)
+
+**Sintomas:** `counters.outbound` em `/api/v1/status` crescendo muito rápido; dezenas/centenas de
+eventos `message.receipt` nos logs; sequência de `evento enfileirado para o webhook` e
+`webhook entregue`; `webhooks_pending` oscilando/crescendo; o contato afetado recebendo mensagens
+repetidas; risco de `429` e de ban do número.
+
+**Causa:** regra no woorkspace com gatilho `webhook_received` que responde **sem condição de
+tipo**. O gateway entregava `message.receipt` (e, conforme o filtro, `connection.updated`); cada
+resposta enviada pelo gateway gerava recibo, o recibo virava webhook, a regra disparava de novo e
+respondia outra vez. Em um incidente real isso produziu ~86 mensagens e 170+ webhooks em poucos
+minutos. Ecos da própria conta (self-chat/endereço alternativo LID) também podiam entrar como
+mensagem de terceiro; o gateway agora os ignora.
+
+**Correção:**
+
+1. **Desligue/pause a regra no woorkspace imediatamente** (e outras regras de resposta
+   semelhantes).
+2. Confirme no gateway `GATEWAY_WEBHOOK_EVENTS=message.received` (padrão). Se alguém tiver
+   habilitado `message.receipt`, remova e faça deploy.
+3. Na regra, adicione a condição `$webhook.type` **eq** `message.received` — mesmo que o filtro
+   padrão do gateway já exclua recibos (defesa em profundidade).
+4. Se recibos forem realmente necessários, use **receiver e regra separados**, filtrando
+   `$webhook.type eq message.receipt`, sem resposta automática em loop.
+5. Revise outras automações com gatilho `webhook_received` que respondem mensagens.
+
+> Eventos já enfileirados antes da mudança **não** são removidos pelo filtro: mantenha a regra
+> desligada até `webhooks_pending` chegar a zero (ou os retries esgotarem) para não reiniciar o
+> ciclo com recibos antigos.
+
+**Diagnóstico:**
+
+```bash
+# Contadores: compare o crescimento de outbound em duas leituras seguidas
+curl -s -H "X-API-Key: $KEY" "$BASE/api/v1/status" | jq '.data.counters'
+
+# Logs: procure message.receipt em rajada e entregas de webhook
+docker logs --since 15m <container> 2>&1 | \
+  jq -c 'select(.msg|test("evento enfileirado|webhook entregue|webhook falhou")) | {msg,event,id,attempts}'
+```
+
+Também confira no `/api/v1/status` o `whatsapp.state` (o gateway pode continuar conectado durante
+o loop) e a configuração de `GATEWAY_WEBHOOK_EVENTS` no ambiente do serviço.
+
+**Depois do incidente:** revise o contato afetado (mensagens repetidas, possível opt-out), pause
+campanhas por um período, monitore `429`/`TemporaryBan` e o volume enviado — rajadas aumentam o
+risco de banimento do número. Para a prevenção, veja
+[INTEGRAÇÃO › Evite loop de respostas](INTEGRACAO-WOORKSPACE.md#3-evite-loop-de-respostas-condição-obrigatória-na-regra).
+
+### 7.7 Sessão substituída (`StreamReplaced`)
 
 **Sintomas:** `last_error` “outra instância conectou com a mesma sessão (stream substituído)”;
 desconexões repetidas; envios intermitentes.
@@ -502,7 +555,7 @@ réplica duplicada, teste local apontando para o volume de produção).
 **Ação:** garanta **uma única instância**; encerre o container/processo duplicado; se necessário,
 pareie novamente. Nunca rode o gateway local com a cópia do `whatsmeow.db` de produção em paralelo.
 
-### 7.7 Container em restart loop
+### 7.8 Container em restart loop
 
 **Sintomas:** healthcheck `unhealthy`, reinícios, logs de erro de configuração.
 
@@ -518,7 +571,7 @@ pareie novamente. Nunca rode o gateway local com a cópia do `whatsmeow.db` de p
 
 Veja [DEPLOY › container sobe e reinicia](DEPLOY.md#container-sobe-e-reinicia-crashloop).
 
-### 7.8 Mensagens duplicadas
+### 7.9 Mensagens duplicadas
 
 **Causas:** retentativa do runner em `5xx/429/408` após o WhatsApp já ter aceitado; reenvio manual;
 duplicata na origem da automação.
@@ -527,7 +580,7 @@ duplicata na origem da automação.
 `send_*`; use `id` também para conciliar `get_message`. O gateway não oferece chave de
 idempotência de envio.
 
-### 7.9 Número banido ou temporariamente bloqueado
+### 7.10 Número banido ou temporariamente bloqueado
 
 **Sintomas:** eventos/logs de `TemporaryBan`, envios falhando de forma persistente, sessão
 derrubada.
@@ -541,13 +594,13 @@ derrubada.
    prepare um chip novo dedicado e reveja opt-in/volume/qualidade da lista.
 5. Registre o incidente; banimento é um dos riscos assumidos por usar API não oficial.
 
-### 7.10 Mídia recebida não aparece
+### 7.11 Mídia recebida não aparece
 
 **Comportamento esperado:** o gateway **não baixa** mídia recebida; `message.received`/`list_inbox`
 trazem apenas metadados (`media_mime`, `media_filename`, `media_size`). Se a automação precisa do
 arquivo, isso não é suportado hoje — use outro canal para obtê-lo.
 
-### 7.11 Mensagem de grupo/broadcast ignorada
+### 7.12 Mensagem de grupo/broadcast ignorada
 
 `is_group: true` é entregue normalmente em `message.received`/`inbox`; broadcasts/stories são
 ignorados (`info.Chat.Server == BroadcastServer`). Mensagens enviadas pelo próprio número

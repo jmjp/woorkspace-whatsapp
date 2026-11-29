@@ -328,6 +328,8 @@ variável da automação e use como `since` na próxima execução (polling incr
 
 ### Boas práticas de automação
 
+- Em regra com gatilho `webhook_received`, sempre filtre `$webhook.type eq message.received`
+  antes de responder (evita loop com recibos; veja [Evite loop](#3-evite-loop-de-respostas-condição-obrigatória-na-regra)).
 - Comece com `get_status` antes de um lote grande; aborte se `whatsapp.state != "connected"`.
 - Trate `429`/`503` com retentativa/backoff e `409`/`422` como erro definitivo.
 - Não dispare a mesma mensagem para o mesmo número em rajada; agrupe e use intervalo.
@@ -338,7 +340,10 @@ variável da automação e use como `since` na próxima execução (polling incr
 ## Webhook de entrada
 
 O gateway pode empurrar eventos para o woorkspace em vez de a automação fazer polling. O fluxo é:
-gateway → `POST <GATEWAY_WEBHOOK_URL>` → receptor do woorkspace.
+gateway → `POST <GATEWAY_WEBHOOK_URL>` → receptor do woorkspace. Por padrão o gateway entrega
+**somente `message.received`** (`webhook.test` é sempre entregue); a seção
+[Evite loop de respostas](#3-evite-loop-de-respostas-condição-obrigatória-na-regra) explica por que
+isso importa e qual condição a regra precisa ter.
 
 ### 1. Criar o receiver no woorkspace
 
@@ -364,6 +369,7 @@ No módulo de **Webhooks** (receptores de entrada) do woorkspace:
 GATEWAY_WEBHOOK_URL=https://api.woorkspace.com.br/hooks/<receiverID>
 GATEWAY_WEBHOOK_SECRET=<segredo-forte-compartilhado>
 GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...
+GATEWAY_WEBHOOK_EVENTS=message.received
 ```
 
 - URL e segredo andam juntos; o boot falha se a URL existir sem `GATEWAY_WEBHOOK_SECRET`.
@@ -374,6 +380,9 @@ GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...
   `Transfer-Encoding`, `X-Woo-Signature`, `X-Woo-Timestamp`, `X-Woo-Event`, `X-Woo-Delivery`) não
   podem ser sobrescritos; formato inválido (sem `=`, nome ou valor vazio) ou nome de header
   inválido derrubam o boot.
+- `GATEWAY_WEBHOOK_EVENTS` define os eventos **automáticos** entregues. O padrão é
+  `message.received`; os únicos valores aceitos são `message.received`, `message.receipt` e
+  `connection.updated`; valor desconhecido derruba o boot. `webhook.test` é sempre entregue.
 - Depois de alterar, faça **deploy/redeploy** do gateway.
 
 Com o script de deploy, a sequência é:
@@ -383,22 +392,57 @@ Com o script de deploy, a sequência é:
 export WOORKSPACE_WHATSAPP_WEBHOOK_URL="https://api.woorkspace.com.br/hooks/<receiverID>"
 export WOORKSPACE_WHATSAPP_WEBHOOK_SECRET="<segredo-do-hmac>"
 export WOORKSPACE_WHATSAPP_WEBHOOK_KEY="whk_..."
+export WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS="message.received"
 
-# 2) grava GATEWAY_WEBHOOK_URL/SECRET/HEADERS no ambiente do serviço
+# 2) grava GATEWAY_WEBHOOK_URL/SECRET/HEADERS/EVENTS no ambiente do serviço
 python ops/dokploy/deploy.py env
 
 # 3) aplica no container
 python ops/dokploy/deploy.py deploy
 ```
 
-Alternativa: grave `webhook_url`, `webhook_secret` e `webhook_key` em
-`ops/dokploy/state.local.json`; o script lê esses campos e reaproveita no `env`/`apply`. Passe as
-três variáveis (ou mantenha os campos no estado) em **toda** execução de `env`/`apply`, senão o
-ambiente reaplicado fica sem webhook. Em instalação nova (sem application no Dokploy), use
+O script **persiste** `webhook_url`, `webhook_secret`, `webhook_key` e `webhook_events` em
+`ops/dokploy/state.local.json` quando eles são passados por ambiente em `env`/`apply`; depois
+disso, as próximas execuções reutilizam os valores. Para trocar/rotacionar, reexporte e rode
+`env` + `deploy`. Em instalação nova (sem application no Dokploy), use
 `python ops/dokploy/deploy.py apply` com as variáveis — o `env` exige uma application já
 existente. Veja [DEPLOY.md](DEPLOY.md).
 
-### 3. Fluxo direto (sem relay)
+### 3. Evite loop de respostas (condição obrigatória na regra)
+
+O incidente real: uma regra `webhook_received` respondia à mensagem e, a cada resposta, o gateway
+gerava um recibo de entrega/leitura (`message.receipt`); o recibo era entregue no webhook,
+disparava a regra de novo e ela respondia outra vez — ~86 mensagens e 170+ webhooks em minutos.
+
+**Regra de ouro:** na regra do woorkspace com gatilho `webhook_received`, adicione a condição
+`$webhook.type` **eq** `message.received` (ou equivalente na interface). Faça isso **mesmo com o
+filtro padrão do gateway** (`GATEWAY_WEBHOOK_EVENTS=message.received`): é defesa em profundidade e
+protege contra mudanças futuras de configuração.
+
+Ciclo a evitar:
+
+```
+regra responde → gateway envia → WhatsApp gera recibo (message.receipt)
+      ▲                                      │
+      │                                      ▼
+      └──────── webhook dispara a regra ◄── receptor entrega message.receipt
+```
+
+- `GATEWAY_WEBHOOK_EVENTS` padrão entrega **somente `message.received`**; recibos e
+  `connection.updated` ficam desligados. É o principal freio do loop.
+- Receber `message.receipt` é **opt-in**: só habilite
+  (`GATEWAY_WEBHOOK_EVENTS=message.received,message.receipt`) com um **receiver e uma regra
+  separados**, filtrando `$webhook.type eq message.receipt` e sem resposta automática.
+- O gateway também ignora ecos da própria conta (mensagem `isFromMe`, self-chat e endereço
+  alternativo LID) — mas isso não substitui a condição `$webhook.type`.
+- `webhook.test` é **sempre** entregue, mesmo fora da lista: regras não devem responder a ele.
+- Se o loop já estiver acontecendo: **desligue/pause a regra no woorkspace imediatamente**,
+  confira os contadores e siga o runbook em
+  [OPERAÇÃO › Loop de respostas](OPERACAO.md#76-loop-de-respostas-mensagens-em-rajada).
+- Recibos já enfileirados antes do filtro **continuam** na fila e podem ser entregues; mantenha a
+  regra desligada até `webhooks_pending` zerar.
+
+### 4. Fluxo direto (sem relay)
 
 Com a `X-Woo-Key` configurada, o gateway entrega direto no receptor de entrada do woorkspace:
 
@@ -415,7 +459,7 @@ O receptor valida a `X-Woo-Key`, processa o evento e grava um **receipt**; a ded
 `X-Woo-Delivery`. Se preferir não expor receiver, a alternativa continua sendo `list_inbox` por
 polling.
 
-### 4. Validar a assinatura (recomendado em receptores próprios)
+### 5. Validar a assinatura (recomendado em receptores próprios)
 
 O gateway assina `HMAC-SHA256(secret, <timestamp> + "." + <corpo bruto>)` e envia
 `X-Woo-Signature: sha256=<hex>`. Exemplo em Python:
@@ -447,7 +491,7 @@ A `X-Woo-Key` é a autenticação primária do receptor; a assinatura é uma cam
 que o corpo partiu de quem conhece `GATEWAY_WEBHOOK_SECRET`. No receptor do woorkspace, a chave é
 validada pelo módulo de Webhooks; em receptores próprios, valide as duas coisas.
 
-### 5. Eventos e envelope
+### 6. Eventos e envelope
 
 ```json
 {
@@ -458,12 +502,16 @@ validada pelo módulo de Webhooks; em receptores próprios, valide as duas coisa
 }
 ```
 
-| `type` | `data` | Uso típico |
-| --- | --- | --- |
-| `message.received` | `id`, `chat_jid`, `chat_phone`, `sender_jid`, `sender_phone`, `sender_name`, `is_group`, `type`, `text`, `media_mime`, `media_filename`, `media_size`, `reply_to_id`, `timestamp` | Disparar resposta/atendimento; ignorar grupos se não fizer sentido |
-| `message.receipt` | `message_ids[]`, `type` (`delivered`/`read`/`played`), `chat_jid`, `participant`, `timestamp` | Atualizar status de entrega/leitura da cobrança |
-| `connection.updated` | snapshot da sessão (`state`, `connected`, `logged_in`, `phone`, `last_error`, ...) | Alertar quando o número cair |
-| `webhook.test` | `message`, `sent_at` | Validar a ponta a ponta |
+| `type` | `data` | Entrega padrão | Uso típico |
+| --- | --- | --- | --- |
+| `message.received` | `id`, `chat_jid`, `chat_phone`, `sender_jid`, `sender_phone`, `sender_name`, `is_group`, `type`, `text`, `media_mime`, `media_filename`, `media_size`, `reply_to_id`, `timestamp` | **sim** | Disparar resposta/atendimento; ignorar grupos se não fizer sentido |
+| `message.receipt` | `message_ids[]`, `type` (`delivered`/`read`/`played`), `chat_jid`, `participant`, `timestamp` | não (opt-in) | Atualizar status de entrega/leitura; use receiver/regra separados |
+| `connection.updated` | snapshot da sessão (`state`, `connected`, `logged_in`, `phone`, `last_error`, ...) | não (opt-in) | Alertar quando o número cair |
+| `webhook.test` | `message`, `sent_at` | **sempre** | Validar a ponta a ponta; regras não devem responder a ele |
+
+`message.receipt` só chega se estiver em `GATEWAY_WEBHOOK_EVENTS`. Habilitar recibos em uma regra
+que responde mensagens fecha o ciclo resposta → recibo → webhook → resposta; veja
+[Evite loop de respostas](#3-evite-loop-de-respostas-condição-obrigatória-na-regra).
 
 Deduplicação: use **`X-Woo-Delivery`** como chave estável (o gateway a deriva do corpo; reenvios da
 mesma entrega mantêm o valor). O `id` do envelope identifica o evento, mas um novo evento tem novo
@@ -473,7 +521,7 @@ Fila e retentativa (lado do gateway): entrega a cada 2 s, até **8 tentativas** 
 5 s → 20 min; depois disso o evento é descartado com erro registrado. Entregas concluídas são
 purgadas após 7 dias. Acompanhe `counters.webhooks_pending` em `get_status`.
 
-### 6. Testar a ponta a ponta
+### 7. Testar a ponta a ponta
 
 ```bash
 curl -s -X POST -H "X-API-Key: $KEY" "$BASE/api/v1/webhooks/test" | jq
@@ -481,10 +529,15 @@ curl -s -X POST -H "X-API-Key: $KEY" "$BASE/api/v1/webhooks/test" | jq
 ```
 
 - `409 CONFLICT` = webhook desligado (falta `GATEWAY_WEBHOOK_URL`/`GATEWAY_WEBHOOK_SECRET`);
-- o evento `webhook.test` deve chegar ao receiver em poucos segundos;
+- o evento `webhook.test` é **sempre** entregue, mesmo que não esteja em
+  `GATEWAY_WEBHOOK_EVENTS`;
+- o evento deve chegar ao receiver em poucos segundos;
 - no receptor do woorkspace, confira os headers (`X-Woo-Key`, `X-Woo-Signature`,
   `X-Woo-Delivery`) e o **receipt** gravado pelo módulo de Webhooks;
-- se o receptor aceitou (`2xx`), `counters.webhooks_pending` deve voltar a zero.
+- se o receptor aceitou (`2xx`), `counters.webhooks_pending` deve voltar a zero;
+- falha transitória (ex.: HTTP `502`) **retenta**: backoff de 5 s → 20 min, até 8 tentativas.
+  É normal um `webhook.test` falhar 2 vezes e ser entregue na 3ª; acompanhe
+  `counters.webhooks_pending` e os logs `webhook falhou; reagendado`/`webhook entregue`.
 
 ---
 
@@ -590,6 +643,7 @@ segredo `WHATSAPP_API_KEY` e o `base_url`.
 | Timeout na operação | Chamada passou do `timeout_ms` da operação (8–15 s; `send_media`/`send_bulk` têm 15 s) | Use mídia menor/link; para lotes, divida em lotes menores |
 | Webhook retorna 401 | `X-Woo-Key` ausente/errada em `GATEWAY_WEBHOOK_HEADERS`, receiver revogado/desabilitado ou URL de outro receiver | Confira a chave `whk_...` no header, a URL e o estado do receiver; se a chave foi perdida, recrie o receiver e atualize o header |
 | Webhook não chega | URL/segredo/`X-Woo-Key` ausentes ou receiver fora do ar | Teste com `webhooks/test`; confira `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET`, `GATEWAY_WEBHOOK_HEADERS` e `webhooks_pending` |
+| Mensagens em rajada/loop | Regra `webhook_received` sem condição, respondendo também a `message.receipt` | Desligue a regra, mantenha `GATEWAY_WEBHOOK_EVENTS=message.received` e adicione `$webhook.type eq message.received`; veja [OPERAÇÃO › Loop de respostas](OPERACAO.md#76-loop-de-respostas-mensagens-em-rajada) |
 | Eventos duplicados | Retentativa/entrega “at least once” | Deduplique por `X-Woo-Delivery` |
 | Mensagem recebida não aparece | `since` avançado, ou mensagem de grupo/broadcast ignorada | Revise o filtro; consulte sem `since` e confira `is_group` |
 
@@ -602,6 +656,8 @@ segredo `WHATSAPP_API_KEY` e o `base_url`.
 - [ ] Integração importada com **11 operações**.
 - [ ] Segredo `WHATSAPP_API_KEY` configurado e testado.
 - [ ] `send_text` de teste chegou ao celular.
+- [ ] Regra de resposta (`webhook_received`) com condição `$webhook.type` **eq**
+  `message.received` (mesmo com o filtro padrão do gateway).
 - [ ] Automação de lembrete/cobrança configurada com opt-in.
 - [ ] (`opcional`) Receiver de webhook configurado com `X-Woo-Key` via
   `GATEWAY_WEBHOOK_HEADERS` e `webhook.test` recebido/validado.
