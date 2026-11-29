@@ -93,6 +93,33 @@ func TestWebhookHeaders(t *testing.T) {
 	}
 }
 
+func TestWebhookEventsFilter(t *testing.T) {
+	t.Setenv("GATEWAY_API_KEYS", "chave-de-teste-1234567890")
+
+	// Padrão: só message.received (recibos ficam de fora para não criar loop).
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if len(cfg.WebhookEvents) != 1 || cfg.WebhookEvents[0] != "message.received" {
+		t.Fatalf("eventos padrão inesperados: %v", cfg.WebhookEvents)
+	}
+
+	t.Setenv("GATEWAY_WEBHOOK_EVENTS", "message.received, message.receipt")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if len(cfg.WebhookEvents) != 2 {
+		t.Fatalf("eventos inesperados: %v", cfg.WebhookEvents)
+	}
+
+	t.Setenv("GATEWAY_WEBHOOK_EVENTS", "message.pirata")
+	if _, err := Load(); err == nil {
+		t.Fatal("esperava erro para evento desconhecido")
+	}
+}
+
 func TestDurationAndBoolParsing(t *testing.T) {
 	t.Setenv("GATEWAY_API_KEYS", "chave-de-teste-1234567890")
 	t.Setenv("GATEWAY_SEND_TIMEOUT", "7s")

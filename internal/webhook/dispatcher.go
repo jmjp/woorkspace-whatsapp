@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -34,6 +35,7 @@ type Dispatcher struct {
 	url     string
 	secret  string
 	headers map[string]string
+	allowed map[string]struct{}
 	client  *http.Client
 	log     *slog.Logger
 	now     func() time.Time
@@ -47,9 +49,16 @@ type Options struct {
 	// Headers são enviados em toda entrega (ex.: X-Woo-Key do receptor do
 	// woorkspace). Headers internos de assinatura não podem ser sobrescritos.
 	Headers map[string]string
-	Log     *slog.Logger
-	Client  *http.Client
+	// Events limita quais tipos são entregues automaticamente. Vazio usa só
+	// "message.received": entregar "message.receipt" por padrão realimenta
+	// regras que respondem mensagens (loop resposta → recibo → resposta).
+	Events []string
+	Log    *slog.Logger
+	Client *http.Client
 }
+
+// DefaultEvents espelha o padrão do pacote config para uso direto do pacote.
+var DefaultEvents = []string{"message.received"}
 
 // New cria o dispatcher. URL/Secret vazios desligam a entrega (o gateway
 // continua funcionando e apenas registra no log).
@@ -62,11 +71,20 @@ func New(opts Options) *Dispatcher {
 	if log == nil {
 		log = slog.Default()
 	}
+	events := opts.Events
+	if len(events) == 0 {
+		events = DefaultEvents
+	}
+	allowed := make(map[string]struct{}, len(events))
+	for _, event := range events {
+		allowed[event] = struct{}{}
+	}
 	return &Dispatcher{
 		store:   opts.Store,
 		url:     strings.TrimSpace(opts.URL),
 		secret:  opts.Secret,
 		headers: opts.Headers,
+		allowed: allowed,
 		client:  client,
 		log:     log,
 		now:     time.Now,
@@ -76,9 +94,27 @@ func New(opts Options) *Dispatcher {
 // Enabled informa se há destino configurado.
 func (d *Dispatcher) Enabled() bool { return d != nil && d.url != "" }
 
-// Enqueue grava o evento na fila para entrega assíncrona. Quando não há destino
-// configurado, apenas registra em log (sem custo de armazenamento).
+// Enqueue grava o evento na fila para entrega assíncrona, respeitando o filtro
+// de GATEWAY_WEBHOOK_EVENTS. Quando não há destino configurado, apenas registra
+// em log (sem custo de armazenamento).
 func (d *Dispatcher) Enqueue(ctx context.Context, eventType string, data any) error {
+	return d.enqueue(ctx, eventType, data, false)
+}
+
+// EnqueueTest enfileira um evento de teste ignorando o filtro: é um pedido
+// explícito do operador, não um evento automático.
+func (d *Dispatcher) EnqueueTest(ctx context.Context, data any) error {
+	return d.enqueue(ctx, "webhook.test", data, true)
+}
+
+func (d *Dispatcher) enqueue(ctx context.Context, eventType string, data any, force bool) error {
+	if !force {
+		if _, ok := d.allowed[eventType]; !ok {
+			d.log.Debug("evento fora de GATEWAY_WEBHOOK_EVENTS; não entregue",
+				"event", eventType, "enabled", strings.Join(d.eventList(), ","))
+			return nil
+		}
+	}
 	event := Event{
 		ID:         newDeliveryID(),
 		Type:       eventType,
@@ -98,6 +134,16 @@ func (d *Dispatcher) Enqueue(ctx context.Context, eventType string, data any) er
 	}
 	d.log.Info("evento enfileirado para o webhook", "event", eventType, "id", event.ID, "bytes", len(payload))
 	return nil
+}
+
+// eventList devolve os tipos habilitados (para log de diagnóstico).
+func (d *Dispatcher) eventList() []string {
+	out := make([]string, 0, len(d.allowed))
+	for event := range d.allowed {
+		out = append(out, event)
+	}
+	sort.Strings(out)
+	return out
 }
 
 // Run processa a fila até o contexto ser cancelado.

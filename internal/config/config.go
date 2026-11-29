@@ -45,6 +45,11 @@ type Config struct {
 	// WebhookHeaders são cabeçalhos extras enviados em cada entrega. É assim
 	// que o gateway apresenta a chave X-Woo-Key do receptor do woorkspace.
 	WebhookHeaders map[string]string
+	// WebhookEvents lista os tipos de evento entregues automaticamente.
+	// O padrão é só "message.received": incluir "message.receipt" por padrão
+	// realimenta regras que respondem à mensagem (cada resposta gera recibo,
+	// o recibo vira webhook e a regra responde de novo — loop infinito).
+	WebhookEvents []string
 
 	// Limites de payload/uso.
 	MaxMediaBytes int64
@@ -97,6 +102,12 @@ func Load() (Config, error) {
 	}
 	cfg.WebhookHeaders = headers
 
+	events, err := parseEvents(env("GATEWAY_WEBHOOK_EVENTS", DefaultWebhookEvents))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.WebhookEvents = events
+
 	if cfg.PublicBaseURL != "" {
 		parsed, err := url.Parse(cfg.PublicBaseURL)
 		if err != nil || parsed.Scheme == "" || parsed.Host == "" {
@@ -144,6 +155,47 @@ func parseKeys(raw string) ([]string, error) {
 	}
 	if len(out) == 0 {
 		return nil, ErrMissingAPIKeys
+	}
+	return out, nil
+}
+
+// DefaultWebhookEvents é o filtro padrão de eventos do webhook de saída. Só a
+// mensagem recebida é entregue; recibos e mudanças de conexão ficam desligados
+// para não realimentar uma regra de resposta (cada resposta gera recibo).
+const DefaultWebhookEvents = "message.received"
+
+// KnownWebhookEvents são os tipos que o gateway produz além do webhook.test
+// (sempre entregue, porque é um teste explícito).
+var KnownWebhookEvents = map[string]struct{}{
+	"message.received":   {},
+	"message.receipt":    {},
+	"connection.updated": {},
+}
+
+// parseEvents valida a lista separada por vírgula de GATEWAY_WEBHOOK_EVENTS.
+func parseEvents(raw string) ([]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		raw = DefaultWebhookEvents
+	}
+	seen := make(map[string]struct{})
+	out := make([]string, 0, 3)
+	for _, part := range strings.Split(raw, ",") {
+		name := strings.TrimSpace(part)
+		if name == "" {
+			continue
+		}
+		if _, ok := KnownWebhookEvents[name]; !ok {
+			return nil, fmt.Errorf("config: evento de webhook desconhecido em GATEWAY_WEBHOOK_EVENTS: %q (use message.received, message.receipt, connection.updated)", name)
+		}
+		if _, dup := seen[name]; dup {
+			continue
+		}
+		seen[name] = struct{}{}
+		out = append(out, name)
+	}
+	if len(out) == 0 {
+		out = []string{"message.received"}
 	}
 	return out, nil
 }

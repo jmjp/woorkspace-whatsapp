@@ -64,6 +64,7 @@ func run() error {
 		URL:     cfg.WebhookURL,
 		Secret:  cfg.WebhookSecret,
 		Headers: cfg.WebhookHeaders,
+		Events:  cfg.WebhookEvents,
 		Log:     log,
 	})
 

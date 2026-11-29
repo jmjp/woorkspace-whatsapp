@@ -345,7 +345,7 @@ func (s *Server) webhookTest(w http.ResponseWriter, r *http.Request) {
 			"webhook de saída desligado: defina GATEWAY_WEBHOOK_URL no ambiente", nil)
 		return
 	}
-	if err := s.webhook.Enqueue(r.Context(), "webhook.test", map[string]any{
+	if err := s.webhook.EnqueueTest(r.Context(), map[string]any{
 		"message": "evento de teste do woorkspace-whatsapp",
 		"sent_at": time.Now().UTC(),
 	}); err != nil {

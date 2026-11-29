@@ -183,6 +183,67 @@ func TestEnqueueDisabledDoesNotPersist(t *testing.T) {
 	}
 }
 
+func TestEnqueueDefaultFilterBlocksReceipts(t *testing.T) {
+	st := newTestStore(t)
+	dispatcher := New(Options{Store: st, URL: "https://example.invalid/hooks/x", Secret: "s"})
+	ctx := context.Background()
+
+	// message.received é o padrão: enfileira.
+	if err := dispatcher.Enqueue(ctx, "message.received", map[string]any{"text": "oi"}); err != nil {
+		t.Fatal(err)
+	}
+	// message.receipt NÃO é enfileirado por padrão (evita loop resposta→recibo).
+	if err := dispatcher.Enqueue(ctx, "message.receipt", map[string]any{"ids": []string{"1"}}); err != nil {
+		t.Fatal(err)
+	}
+	// connection.updated também fica fora do padrão.
+	if err := dispatcher.Enqueue(ctx, "connection.updated", map[string]any{"state": "connected"}); err != nil {
+		t.Fatal(err)
+	}
+	// webhook.test é entrega explícita: sempre enfileira.
+	if err := dispatcher.EnqueueTest(ctx, map[string]any{"message": "teste"}); err != nil {
+		t.Fatal(err)
+	}
+
+	due, err := st.DueOutbox(ctx, time.Now().Add(time.Hour), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	events := make([]string, 0, len(due))
+	for _, item := range due {
+		events = append(events, item.Event)
+	}
+	if len(events) != 2 {
+		t.Fatalf("esperava 2 eventos enfileirados, veio %v", events)
+	}
+	seen := map[string]bool{}
+	for _, event := range events {
+		seen[event] = true
+	}
+	if !seen["message.received"] || !seen["webhook.test"] {
+		t.Fatalf("eventos inesperados: %v", events)
+	}
+}
+
+func TestEnqueueReceiptOptIn(t *testing.T) {
+	st := newTestStore(t)
+	dispatcher := New(Options{
+		Store: st, URL: "https://example.invalid/hooks/x", Secret: "s",
+		Events: []string{"message.received", "message.receipt"},
+	})
+	ctx := context.Background()
+	if err := dispatcher.Enqueue(ctx, "message.receipt", map[string]any{"ids": []string{"1"}}); err != nil {
+		t.Fatal(err)
+	}
+	due, err := st.DueOutbox(ctx, time.Now().Add(time.Hour), 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(due) != 1 || due[0].Event != "message.receipt" {
+		t.Fatalf("recibo deveria ser enfileirado quando habilitado: %+v", due)
+	}
+}
+
 func TestNextBackoff(t *testing.T) {
 	sequence := []time.Duration{5 * time.Second, 15 * time.Second, 45 * time.Second, 135 * time.Second}
 	for index, want := range sequence {

@@ -142,6 +142,10 @@ def build_env(state: dict) -> str:
         # (chave bruta devolvida uma única vez na criação do receiver).
         if webhook_key:
             lines.append(f"GATEWAY_WEBHOOK_HEADERS=X-Woo-Key={webhook_key}")
+        # Só eventos de entrada por padrão: entregar message.receipt realimenta
+        # regras de resposta (resposta -> recibo -> webhook -> resposta...).
+        events = os.environ.get("WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS") or state.get("webhook_events") or "message.received"
+        lines.append(f"GATEWAY_WEBHOOK_EVENTS={events}")
     return "\n".join(lines) + "\n"
 
 
@@ -360,6 +364,7 @@ def main() -> int:
         ("WOORKSPACE_WHATSAPP_WEBHOOK_URL", "webhook_url"),
         ("WOORKSPACE_WHATSAPP_WEBHOOK_SECRET", "webhook_secret"),
         ("WOORKSPACE_WHATSAPP_WEBHOOK_KEY", "webhook_key"),
+        ("WOORKSPACE_WHATSAPP_WEBHOOK_EVENTS", "webhook_events"),
     ):
         value = (os.environ.get(env_name) or "").strip()
         if value:

@@ -633,6 +633,12 @@ func (m *Manager) handleIncomingMessage(v *events.Message) {
 	if info.Chat.Server == types.BroadcastServer {
 		return
 	}
+	if m.isOwnEcho(info) {
+		// Cópia da própria conta (self-chat ou mensagem espelhada de outro
+		// dispositivo): nunca é entrada de terceiro e não deve virar gatilho.
+		m.log.Debug("mensagem espelhada da própria conta ignorada", "id", info.ID, "chat", info.Chat.String())
+		return
+	}
 	msg := Inbound{
 		ID:          string(info.ID),
 		ChatJID:     info.Chat.String(),
