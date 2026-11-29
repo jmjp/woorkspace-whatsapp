@@ -176,6 +176,7 @@ Todas as variáveis vêm do ambiente. A referência pronta para copiar é o
 | `GATEWAY_WEBHOOK_URL` | vazio | não | URL do receiver de webhooks do woorkspace. Vazio = webhook desligado |
 | `GATEWAY_WEBHOOK_SECRET` | vazio | **se houver URL** | Segredo do HMAC das entregas (`X-Woo-Signature`). O boot falha se a URL existir sem segredo |
 | `GATEWAY_WEBHOOK_HEADERS` | vazio | não | Cabeçalhos extras `Nome=Valor` (separados por vírgula ou quebra de linha) enviados em **toda** entrega. Use `X-Woo-Key=whk_...` para o receptor do woorkspace. Headers internos (`Content-Type`, `User-Agent`, `Host`, `Content-Length`, `Connection`, `Transfer-Encoding`, `X-Woo-Signature`, `X-Woo-Timestamp`, `X-Woo-Event`, `X-Woo-Delivery`) não podem ser sobrescritos |
+| `GATEWAY_WEBHOOK_EVENTS` | `message.received` | não | Lista separada por vírgula dos eventos entregues automaticamente: `message.received`, `message.receipt`, `connection.updated`. `webhook.test` é **sempre** entregue. Valor desconhecido derruba o boot. Incluir `message.receipt` sem condição na regra causa loop de respostas (ver [webhook](#webhook-de-saída)) |
 | `GATEWAY_MAX_MEDIA_BYTES` | `16777216` (16 MiB) | não | Teto de mídia; faixa aceita `1..67108864` |
 | `GATEWAY_MAX_TEXT_CHARS` | `16000` | não | Máximo de caracteres (runas) por texto |
 | `GATEWAY_MAX_BULK_ITEMS` | `50` | não | Máximo de mensagens por lote |
@@ -194,6 +195,8 @@ Validações de boot que **derrubam o processo** (falha rápida, por design):
 - `GATEWAY_WEBHOOK_URL` inválida ou sem `GATEWAY_WEBHOOK_SECRET`;
 - `GATEWAY_WEBHOOK_HEADERS` com entrada sem `Nome=Valor` (ou valor vazio), nome de header fora da
   gramática HTTP ou tentativa de sobrescrever um header interno de entrega;
+- `GATEWAY_WEBHOOK_EVENTS` com um tipo desconhecido (os aceitos são `message.received`,
+  `message.receipt` e `connection.updated`);
 - `GATEWAY_MAX_MEDIA_BYTES` fora de `1..67108864`;
 - `GATEWAY_SEND_TIMEOUT` fora de `1s..60s`.
 
@@ -384,6 +387,7 @@ Configuração (opcional):
 GATEWAY_WEBHOOK_URL=https://api.woorkspace.com.br/hooks/<receiverID>
 GATEWAY_WEBHOOK_SECRET=<segredo-forte-compartilhado-com-o-receiver>
 GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...
+GATEWAY_WEBHOOK_EVENTS=message.received
 ```
 
 Se `GATEWAY_WEBHOOK_URL` estiver definida, `GATEWAY_WEBHOOK_SECRET` é **obrigatório** e o boot
@@ -391,12 +395,21 @@ falha sem ele. Sem URL, o webhook fica desligado (os eventos não são gravados 
 `GATEWAY_WEBHOOK_HEADERS` é opcional, mas **necessário** para o receptor de webhooks do
 woorkspace (que autentica por `X-Woo-Key`).
 
-| Evento | Quando |
-| --- | --- |
-| `message.received` | Mensagem recebida (texto, mídia, localização, enquete etc.) |
-| `message.receipt` | Recibo agregado de entrega/leitura (`delivered`, `read`, `played`) |
-| `connection.updated` | Mudança de estado da conexão (pareado, conectado, desconectado...) |
-| `webhook.test` | Evento de teste disparado por `POST /api/v1/webhooks/test` |
+`GATEWAY_WEBHOOK_EVENTS` define quais eventos são **entregues automaticamente**. O padrão é
+**somente `message.received`**: isso evita que um recibo de entrega/leitura (`message.receipt`)
+alimente uma regra que responde a mensagens — cada resposta gera recibo, o recibo vira webhook e
+a regra responde de novo (loop). `webhook.test` é sempre entregue, mesmo que não esteja na lista.
+
+| Evento | Quando | Entrega padrão |
+| --- | --- | --- |
+| `message.received` | Mensagem recebida (texto, mídia, localização, enquete etc.) | **sim** |
+| `message.receipt` | Recibo agregado de entrega/leitura (`delivered`, `read`, `played`) | não (opt-in) |
+| `connection.updated` | Mudança de estado da conexão (pareado, conectado, desconectado...) | não (opt-in) |
+| `webhook.test` | Evento de teste disparado por `POST /api/v1/webhooks/test` | **sempre** |
+
+Recibos só devem ser habilitados (`GATEWAY_WEBHOOK_EVENTS=message.received,message.receipt`) se
+houver um **receiver e uma regra separados** que filtrem explicitamente por tipo; nunca habilite
+recibos em uma regra que responde mensagens.
 
 Envelope:
 

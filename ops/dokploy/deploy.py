@@ -291,25 +291,42 @@ def configure_domain(client: Dokploy, application: dict) -> None:
     })
 
 
-def trigger_deploy(client: Dokploy, application: dict) -> None:
+def trigger_deploy(client: Dokploy, application: dict) -> str:
+    """Dispara o deploy e devolve o instante do pedido (UTC) para esperar um
+    registro de deployment criado depois dele."""
+    before = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime())
     print("disparando deploy…")
     client.mutate("application.deploy", {
         "applicationId": application["applicationId"],
         "title": "deploy woorkspace-whatsapp",
     })
+    return before
 
 
-def wait_deploy(client: Dokploy, application: dict, timeout_s: int = 900) -> dict:
+def wait_deploy(client: Dokploy, application: dict, since: str, timeout_s: int = 1200) -> dict:
+    """Espera o deployment criado depois de `since` terminar.
+
+    Não basta olhar o último deployment: o Dokploy pode ter um deploy anterior
+    ainda "done", então filtrar por data evita retornar antes do build começar
+    (foi a causa de um deploy que parecia pronto e não havia rodado).
+    """
     app_id = application["applicationId"]
     started = time.time()
     last_status = None
     while time.time() - started < timeout_s:
         data = client.query("application.one", {"applicationId": app_id})
-        deployments = sorted(data.get("deployments") or [], key=lambda d: d.get("createdAt", ""), reverse=True)
-        latest = deployments[0] if deployments else {}
-        status = latest.get("status") or data.get("applicationStatus")
+        deployments = data.get("deployments") or []
+        pending = [d for d in deployments if (d.get("createdAt") or "") > since]
+        if not pending:
+            if last_status != "waiting":
+                print("  aguardando o Dokploy registrar o deployment…")
+                last_status = "waiting"
+            time.sleep(5)
+            continue
+        latest = max(pending, key=lambda d: d.get("createdAt", ""))
+        status = latest.get("status")
         if status != last_status:
-            print(f"  deploy status: {status}")
+            print(f"  deploy status: {status} ({latest.get('createdAt')})")
             last_status = status
         if status in ("done", "error", "cancelled"):
             return data
@@ -381,8 +398,8 @@ def main() -> int:
         configure_domain(client, application)
         save_state(state)
         if not args.no_deploy:
-            trigger_deploy(client, application)
-            wait_deploy(client, application)
+            since = trigger_deploy(client, application)
+            wait_deploy(client, application, since)
         print_status(client, state)
         print("\nAPI key (configure no segredo WHATSAPP_API_KEY da integração):", state["api_key"])
         print("painel do gateway:", f"https://{DOMAIN}/ui")
@@ -390,8 +407,8 @@ def main() -> int:
 
     if args.command == "deploy":
         application = client.query("application.one", {"applicationId": state["application_id"]})
-        trigger_deploy(client, application)
-        wait_deploy(client, application)
+        since = trigger_deploy(client, application)
+        wait_deploy(client, application, since)
         print_status(client, state)
         return 0
 

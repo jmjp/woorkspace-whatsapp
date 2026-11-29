@@ -54,6 +54,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request) {
 			"version":          s.version,
 			"uptime_seconds":   int64(time.Since(s.startedAt).Seconds()),
 			"webhook_enabled":  s.webhook != nil && s.webhook.Enabled(),
+			"webhook_events":   s.cfg.WebhookEvents,
 			"api_rate_per_min": s.cfg.RatePerMinute,
 			"max_media_bytes":  s.cfg.MaxMediaBytes,
 		},
