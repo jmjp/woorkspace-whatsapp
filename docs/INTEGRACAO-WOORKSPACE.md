@@ -353,11 +353,36 @@ No módulo de **Webhooks** (receptores de entrada) do woorkspace:
 2. Copie a URL exibida: `https://api.woorkspace.com.br/hooks/{receiverID}`.
 3. Copie a chave bruta do receiver (`whk_...`, exibida **uma única vez** na criação; guarde-a com
    segurança — ela não é recuperada depois).
-4. (Opcional) Configure o **contrato** do receiver para o envelope do gateway. Sugestão de campos:
-   - `type` — `string`, **obrigatório** (ex.: `message.received`);
-   - `id` — `string` (id do evento no gateway);
-   - `occurred_at` — `string` (RFC3339);
-   - `data` — `object` (conteúdo do evento).
+4. **Configure o contrato do receiver** — na prática isto **não é opcional**: o catálogo de campos
+   disponível no editor de regras (e para o Copilot) no gatilho `webhook_received` (`$webhook.*`)
+   vem do **contrato do receiver**. Com o contrato vazio o campo `webhook.type` não aparece e a
+   condição não pode ser montada. Não dá para “descobrir” os campos pelos recebimentos: o
+   woorkspace **não persiste o corpo** recebido (só o digest SHA-256). Cole este JSON no contrato:
+
+   ```json
+   {
+     "fields": [
+       { "name": "type", "type": "string", "required": true, "label": "Tipo do evento", "example": "message.received" },
+       { "name": "id", "type": "string", "label": "ID do evento" },
+       { "name": "occurred_at", "type": "string", "label": "Quando ocorreu" },
+       { "name": "data", "type": "object", "label": "Dados do evento" },
+       { "name": "data.id", "type": "string", "label": "ID da mensagem" },
+       { "name": "data.type", "type": "string", "label": "Tipo da mensagem" },
+       { "name": "data.text", "type": "string", "label": "Texto recebido" },
+       { "name": "data.sender_phone", "type": "string", "label": "Telefone do remetente" },
+       { "name": "data.sender_name", "type": "string", "label": "Nome do remetente" },
+       { "name": "data.chat_jid", "type": "string", "label": "Chat (JID)" },
+       { "name": "data.is_group", "type": "boolean", "label": "É grupo" },
+       { "name": "data.media_mime", "type": "string", "label": "MIME da mídia" },
+       { "name": "data.media_filename", "type": "string", "label": "Nome do arquivo" },
+       { "name": "data.reply_to_id", "type": "string", "label": "Resposta a" }
+     ]
+   }
+   ```
+
+   Só `type` é obrigatório (todo evento do gateway o envia); os demais **precisam ser opcionais**
+   porque, por exemplo, mídia sem legenda não envia `data.text`. Depois de salvar, recarregue a
+   página do editor de regras (o catálogo fica em cache por sessão) para `$webhook.type` aparecer.
 
    Para `message.received`, `data` contém `id`, `chat_jid`, `chat_phone`, `sender_jid`,
    `sender_phone`, `sender_name`, `is_group`, `type`, `text`, `media_mime`, `media_filename`,
