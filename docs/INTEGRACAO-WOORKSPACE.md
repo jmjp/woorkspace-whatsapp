@@ -1,0 +1,609 @@
+# Integração com o woorkspace
+
+Este documento explica como transformar o `woorkspace-whatsapp` em uma **integração do módulo de
+Integrações do woorkspace**, configurar o segredo, testar as operações, usar em automações e
+receber eventos por webhook.
+
+Pré-requisitos:
+
+- gateway implantado e acessível por **HTTPS** (veja [DEPLOY.md](DEPLOY.md));
+- **API key** do gateway (`GATEWAY_API_KEYS`);
+- número de WhatsApp **pareado** (`GET /api/v1/status` → `state: "connected"`);
+- acesso ao woorkspace com permissão para criar/editar integrações e automações.
+
+---
+
+## O que é importado
+
+O gateway entrega dois artefatos compatíveis com o módulo de Integrações:
+
+| Artefato | Local | Conteúdo |
+| --- | --- | --- |
+| OpenAPI 3.0.3 | `https://<domínio>/openapi.yaml` (fonte: [`internal/api/openapi.yaml`](../internal/api/openapi.yaml)) | 11 operações, `security: ApiKeyAuth` no header `X-API-Key`, `servers[0].url` com a URL pública |
+| Manifesto `integration/v1` | [`integrations/woorkspace-integration.json`](../integrations/woorkspace-integration.json) | 11 operações já compiladas, `auth.type: api_key`, segredo `WHATSAPP_API_KEY`, `base_url` |
+
+Os dois foram gerados/validados pelo **próprio importador/lint do módulo de Integrações** do
+woorkspace. Não invente um formato diferente: o manifesto é o contrato que o runner usa para
+validar entrada/saída e o OpenAPI é a origem oficial. O comando `make integration-verify` roda
+esse lint contra o repositório do woorkspace (veja
+[Regenerar e validar o manifesto](#regenerar-e-validar-o-manifesto)).
+
+### As 11 operações
+
+| ID | Método e rota | Entrada | Retorno principal |
+| --- | --- | --- | --- |
+| `get_status` | `GET /api/v1/status` | — | `gateway`, `whatsapp`, `counters` |
+| `get_pairing` | `GET /api/v1/pairing` | — | `state`, `logged_in`, `phone`, `qr` |
+| `start_pairing` | `POST /api/v1/pairing/start` | — | `state` (HTTP `202`) |
+| `send_text` | `POST /api/v1/messages/text` | `to`, `text` | `id`, `to`, `chat_jid`, `phone`, `status`, `timestamp` |
+| `send_link` | `POST /api/v1/messages/link` | `to`, `url`, `title?`, `description?`, `text?` | `id`, `to`, `chat_jid`, `status`, `timestamp` |
+| `send_media` | `POST /api/v1/messages/media` | `to`, `type`, `url` ou `base64`, `mimetype?`, `filename?`, `caption?` | `id`, `to`, `chat_jid`, `type`, `status`, `timestamp` |
+| `send_bulk` | `POST /api/v1/messages/bulk` | `messages[]` (`to`, `text`), `interval_ms?` | `sent`, `failed`, `results[]` |
+| `get_message` | `GET /api/v1/messages/{id}` | `id` (path) | `message`, `receipts[]` |
+| `check_number` | `GET /api/v1/contacts/check` | `phone` (query) | `results[]` (`phone`, `jid`, `exists`, `verified_name`) |
+| `list_inbox` | `GET /api/v1/inbox` | `since?`, `limit?` | `messages[]`, `count`, `next_since` |
+| `test_webhook` | `POST /api/v1/webhooks/test` | — | `enqueued` (HTTP `202`) |
+
+O manifesto define `timeout_ms` e `rate_limit_per_min` por operação (o runner do woorkspace
+aplica esses limites; eles são independentes do rate limit global do gateway):
+
+| Operação | `timeout_ms` | `rate_limit_per_min` |
+| --- | --- | --- |
+| `send_text` | 10000 | 60 |
+| `send_link` | 10000 | 60 |
+| `send_media` | 15000 | 20 |
+| `send_bulk` | 15000 | 6 |
+| `check_number` | 10000 | 60 |
+| `list_inbox` | 10000 | 120 |
+| `get_message` | 8000 | 120 |
+| `get_status` | 8000 | 30 |
+| `get_pairing` | 8000 | 10 |
+| `start_pairing` | 8000 | 3 |
+| `test_webhook` | 8000 | 5 |
+
+As rotas de **pareamento por código** (`/api/v1/pairing/phone`) e **logout**
+(`/api/v1/pairing/logout`) **não** estão no OpenAPI/manifesto de propósito: são ações
+operacionais feitas em `/ui` ou por curl, não ações de automação.
+
+`base_url` do manifesto e `servers[0].url` do OpenAPI apontam para
+`https://whatsapp.13.140.236.19.sslip.io`. Se o domínio mudar, atualize os dois e reimporte
+(veja [DEPLOY › Mudança de domínio](DEPLOY.md#mudança-de-domínio)).
+
+---
+
+## Importar no woorkspace
+
+Há dois caminhos; ambos criam a mesma integração.
+
+### Opção A — importar pelo OpenAPI (URL)
+
+1. No woorkspace, abra **Integrações**.
+2. Escolha **Importar OpenAPI**.
+3. Informe a URL pública:
+
+   ```text
+   https://whatsapp.13.140.236.19.sslip.io/openapi.yaml
+   ```
+
+4. Dê um nome (ex.: `WhatsApp`) e confirme a importação.
+5. Confira o `base_url` resultante (padrão: `servers[0].url` do documento). Se o woorkspace
+   oferecer campo de **URL base** na importação, ele pode ser usado para sobrescrever o domínio
+   sem recompilar o gateway.
+
+> O servidor do woorkspace precisa conseguir **baixar** essa URL. Se o gateway estiver protegido
+> por firewall/allowlist, libere a saída do woorkspace ou importe o arquivo/JSON (opção B).
+
+### Opção B — colar o manifesto JSON
+
+1. Abra [`integrations/woorkspace-integration.json`](../integrations/woorkspace-integration.json)
+   e copie o conteúdo completo.
+2. Em **Integrações**, use **Importar manifesto**/ **Criar integração** (a interface aceita o
+   manifesto `integration/v1`).
+3. Cole o JSON e confirme. O `base_url` vem do próprio arquivo.
+
+O manifesto tem esta identidade:
+
+```json
+{
+  "abi": "integration/v1",
+  "slug": "woorkspace-whatsapp-whatsmeow",
+  "name": "woorkspace WhatsApp (whatsmeow)",
+  "version": "1.0.0",
+  "base_url": "https://whatsapp.13.140.236.19.sslip.io",
+  "auth": { "type": "api_key", "header": "X-API-Key",
+            "secrets": [{ "name": "WHATSAPP_API_KEY", "required": true }] }
+}
+```
+
+### Conferir as operações
+
+Depois de importar:
+
+- a lista deve ter **11 operações** (`get_status`, `get_pairing`, `start_pairing`, `send_text`,
+  `send_link`, `send_media`, `send_bulk`, `get_message`, `check_number`, `list_inbox`,
+  `test_webhook`);
+- cada operação deve exibir os campos de entrada e o schema de saída (envelope `{ "data": ... }`);
+- nenhuma operação deve estar marcada como “não suportada”/com aviso de conversão.
+
+Se alguma operação faltar, o OpenAPI/manifesto está fora de sincronia: rode
+`make integration-verify` e reimporte.
+
+---
+
+## Configurar o segredo
+
+A autenticação da integração é `api_key` no header **`X-API-Key`**, com o segredo chamado
+**`WHATSAPP_API_KEY`**.
+
+1. Em **Integrações → WhatsApp → Segredos** (ou *Secrets*), crie o segredo:
+   - **Nome**: `WHATSAPP_API_KEY` (exatamente assim; o manifesto referencia esse nome);
+   - **Valor**: uma das chaves de `GATEWAY_API_KEYS` do gateway;
+   - **Obrigatório**: sim.
+2. Salve. O valor não deve aparecer em logs/telas depois de salvo.
+3. Faça uma chamada de teste (`get_status`); se retornar `401 UNAUTHORIZED`, o segredo está
+   ausente, com nome errado ou com valor diferente do gateway.
+
+Para **rotacionar** a chave sem quebrar a automação:
+
+1. No gateway, configure `GATEWAY_API_KEYS=<nova>,<antiga>` e faça deploy.
+2. Atualize o segredo `WHATSAPP_API_KEY` no woorkspace para a nova chave.
+3. Valide uma operação.
+4. Remova a chave antiga do gateway e faça deploy de novo.
+
+Detalhes operacionais: [OPERAÇÃO › Rotação de segredos](OPERACAO.md#6-rotação-de-segredos).
+
+---
+
+## Testar uma operação
+
+No woorkspace, cada operação tem um botão de **teste** que usa o segredo configurado e valida a
+resposta contra o schema `output`.
+
+### 1. `get_status` (sem entrada)
+
+Resposta esperada (exemplo):
+
+```json
+{
+  "data": {
+    "gateway": {
+      "version": "dev",
+      "uptime_seconds": 120,
+      "webhook_enabled": false,
+      "api_rate_per_min": 240,
+      "max_media_bytes": 16777216
+    },
+    "whatsapp": {
+      "state": "connected",
+      "connected": true,
+      "logged_in": true,
+      "phone": "5511999998888",
+      "push_name": "Woo",
+      "updated_at": "2026-11-29T12:00:00Z"
+    },
+    "counters": { "inbound": 3, "outbound": 7, "webhooks_pending": 0 }
+  }
+}
+```
+
+Se `state` não for `connected`, o teste “passa” mas envios vão falhar: conclua o pareamento em
+`/ui` (veja [README › Como parear](../README.md#como-parear)).
+
+### 2. `check_number`
+
+Entrada:
+
+```json
+{ "phone": "5511999998888" }
+```
+
+Saída:
+
+```json
+{ "data": { "results": [ { "phone": "5511999998888", "jid": "5511999998888@s.whatsapp.net", "exists": true } ] } }
+```
+
+### 3. `send_text` para o seu próprio número
+
+Entrada:
+
+```json
+{ "to": "5511999998888", "text": "Teste de integração do woorkspace" }
+```
+
+Saída:
+
+```json
+{ "data": { "id": "3EB0...", "to": "5511999998888@s.whatsapp.net", "chat_jid": "5511999998888@s.whatsapp.net", "phone": "5511999998888", "type": "text", "status": "sent", "timestamp": "2026-11-29T12:00:01Z" } }
+```
+
+O `id` retornado pode ser consultado depois com `get_message` (status e recibos).
+
+### Como o runner trata erros
+
+O runner de integrações classifica a resposta HTTP:
+
+| Resposta | Classificação | Efeito |
+| --- | --- | --- |
+| `2xx` | sucesso | valida `output`; se não casar, falha de contrato |
+| `400/401/403/404/409/413/422` | **terminal** | não retenta; corrija entrada/segredo/estado |
+| `408/425/429/5xx` | **retentável** | pode retentar (o gateway devolve `Retry-After` em 429/503) |
+
+Isso significa:
+
+- `WHATSAPP_NOT_PAIRED` (409) e `VALIDATION` (400/422) precisam de ação humana/correção;
+- `WHATSAPP_NOT_CONNECTED` (503) e `RATE_LIMITED` (429) podem se resolver sozinhos;
+- **atenção a duplicidade:** um `send_text` que o WhatsApp aceitou mas cuja resposta foi perdida
+  pode ser retentado pelo runner. Deduplicate pelo `id`/conteúdo no consumidor quando possível.
+
+---
+
+## Usar em automação
+
+Na automação do woorkspace, adicione a ação **“operação de integração”**, escolha a integração
+`WhatsApp` e a operação. Os campos do schema `input` viram entradas mapeáveis a partir do
+contexto da automação (cliente, cobrança, datas etc.).
+
+Os exemplos abaixo são os **corpos JSON** que a operação recebe; no editor de automação, mapeie
+cada campo para a variável correspondente do seu fluxo.
+
+### Lembrete de vencimento (`send_text`)
+
+```json
+{
+  "to": "5511999998888",
+  "text": "Olá! Seu pagamento vence amanhã. Se já pagou, desconsidere esta mensagem."
+}
+```
+
+Recomendações:
+
+- Normalize o telefone para dígitos com DDI (`5511999998888`). Máscaras e números brasileiros sem
+  DDI também são aceitos pelo gateway, mas o formato canônico evita surpresa.
+- Faça **opt-in**: envie apenas para quem espera o contato. Isso reduz risco de denúncia/ban.
+- Antes de campanhas, use `check_number` para descartar números sem WhatsApp.
+
+### Cobrança com link (`send_link`)
+
+```json
+{
+  "to": "5511999998888",
+  "url": "https://app.woorkspace.com.br/pagamento/123",
+  "title": "Pagamento woorkspace",
+  "description": "Boleto/checkout da fatura 123",
+  "text": "Olá! Segue o link para pagamento da sua fatura: https://app.woorkspace.com.br/pagamento/123"
+}
+```
+
+O WhatsApp renderiza a prévia do link no aparelho do destinatário. `title`/`description` são
+metadados opcionais; quando `text` é omitido, a própria URL é enviada como texto.
+
+### Boleto/documento em PDF (`send_media`)
+
+```json
+{
+  "to": "5511999998888",
+  "type": "document",
+  "url": "https://storage.woorkspace.com.br/boletos/123.pdf",
+  "filename": "boleto-123.pdf",
+  "caption": "Segue o boleto da fatura 123."
+}
+```
+
+Regras: a URL precisa ser **https pública** (sem IP interno), o arquivo até **16 MiB**, e o
+download/upload tem até 45 s no gateway — porém a operação `send_media` do runner tem
+`timeout_ms: 15000` (15 s, o teto da faixa `500..15000`). Na prática, mídia grande/lenta pode
+estourar o timeout do runner: prefira `send_link` para arquivos grandes ou reduza a mídia.
+
+### Lote de lembretes (`send_bulk`)
+
+```json
+{
+  "interval_ms": 300,
+  "messages": [
+    { "to": "5511999998888", "text": "Lembrete: fatura 123 vence amanhã." },
+    { "to": "5511888887777", "text": "Lembrete: fatura 456 vence amanhã." }
+  ]
+}
+```
+
+- Máximo de **50 mensagens** por lote (`GATEWAY_MAX_BULK_ITEMS`);
+- `interval_ms` padrão **300**, mínimo **50** (o manifesto declara máximo 5000);
+- uma falha **não** interrompe o lote: a resposta traz `sent`, `failed` e `results[]` com
+  `ok`/`id`/`error`/`code` por destinatário — trate os itens com `ok: false` na automação;
+- para volumes maiores, divida em vários lotes e mantenha intervalo; não use lote para spam.
+
+### Ler respostas do cliente (`list_inbox`)
+
+Alternativa ao webhook quando o receiver ainda não está pronto:
+
+```json
+{ "since": "2026-11-29T11:00:00Z", "limit": 100 }
+```
+
+A resposta traz `messages[]` em ordem cronológica e `next_since`; guarde `next_since` em uma
+variável da automação e use como `since` na próxima execução (polling incremental). Só mensagens
+**recebidas** aparecem; mídia recebida vem apenas como metadados (`media_mime`,
+`media_filename`, `media_size`), sem o arquivo.
+
+### Boas práticas de automação
+
+- Comece com `get_status` antes de um lote grande; aborte se `whatsapp.state != "connected"`.
+- Trate `429`/`503` com retentativa/backoff e `409`/`422` como erro definitivo.
+- Não dispare a mesma mensagem para o mesmo número em rajada; agrupe e use intervalo.
+- Registre o `id` retornado e consulte `get_message` para acompanhar entrega/leitura.
+
+---
+
+## Webhook de entrada
+
+O gateway pode empurrar eventos para o woorkspace em vez de a automação fazer polling. O fluxo é:
+gateway → `POST <GATEWAY_WEBHOOK_URL>` → receptor do woorkspace.
+
+### 1. Criar o receiver no woorkspace
+
+No módulo de **Webhooks** (receptores de entrada) do woorkspace:
+
+1. Crie um **receiver** de entrada.
+2. Copie a URL exibida: `https://api.woorkspace.com.br/hooks/{receiverID}`.
+3. Copie a chave bruta do receiver (`whk_...`, exibida **uma única vez** na criação; guarde-a com
+   segurança — ela não é recuperada depois).
+4. (Opcional) Configure o **contrato** do receiver para o envelope do gateway. Sugestão de campos:
+   - `type` — `string`, **obrigatório** (ex.: `message.received`);
+   - `id` — `string` (id do evento no gateway);
+   - `occurred_at` — `string` (RFC3339);
+   - `data` — `object` (conteúdo do evento).
+
+   Para `message.received`, `data` contém `id`, `chat_jid`, `chat_phone`, `sender_jid`,
+   `sender_phone`, `sender_name`, `is_group`, `type`, `text`, `media_mime`, `media_filename`,
+   `media_size`, `reply_to_id` e `timestamp` (struct `Inbound` em `internal/wa/manager.go`).
+
+### 2. Configurar o gateway
+
+```env
+GATEWAY_WEBHOOK_URL=https://api.woorkspace.com.br/hooks/<receiverID>
+GATEWAY_WEBHOOK_SECRET=<segredo-forte-compartilhado>
+GATEWAY_WEBHOOK_HEADERS=X-Woo-Key=whk_...
+```
+
+- URL e segredo andam juntos; o boot falha se a URL existir sem `GATEWAY_WEBHOOK_SECRET`.
+- `GATEWAY_WEBHOOK_SECRET` é o segredo do **HMAC** (não é a `X-Woo-Key` do receiver).
+- `GATEWAY_WEBHOOK_HEADERS` aceita `Nome=Valor` separados por vírgula ou quebra de linha e envia
+  os cabeçalhos em **toda** entrega. É aqui que vai a `X-Woo-Key=whk_...`.
+- Headers internos (`Content-Type`, `User-Agent`, `Host`, `Content-Length`, `Connection`,
+  `Transfer-Encoding`, `X-Woo-Signature`, `X-Woo-Timestamp`, `X-Woo-Event`, `X-Woo-Delivery`) não
+  podem ser sobrescritos; formato inválido (sem `=`, nome ou valor vazio) ou nome de header
+  inválido derrubam o boot.
+- Depois de alterar, faça **deploy/redeploy** do gateway.
+
+Com o script de deploy, a sequência é:
+
+```bash
+# 1) receiver criado no woorkspace; guarde a whk_... mostrada uma única vez
+export WOORKSPACE_WHATSAPP_WEBHOOK_URL="https://api.woorkspace.com.br/hooks/<receiverID>"
+export WOORKSPACE_WHATSAPP_WEBHOOK_SECRET="<segredo-do-hmac>"
+export WOORKSPACE_WHATSAPP_WEBHOOK_KEY="whk_..."
+
+# 2) grava GATEWAY_WEBHOOK_URL/SECRET/HEADERS no ambiente do serviço
+python ops/dokploy/deploy.py env
+
+# 3) aplica no container
+python ops/dokploy/deploy.py deploy
+```
+
+Alternativa: grave `webhook_url`, `webhook_secret` e `webhook_key` em
+`ops/dokploy/state.local.json`; o script lê esses campos e reaproveita no `env`/`apply`. Passe as
+três variáveis (ou mantenha os campos no estado) em **toda** execução de `env`/`apply`, senão o
+ambiente reaplicado fica sem webhook. Em instalação nova (sem application no Dokploy), use
+`python ops/dokploy/deploy.py apply` com as variáveis — o `env` exige uma application já
+existente. Veja [DEPLOY.md](DEPLOY.md).
+
+### 3. Fluxo direto (sem relay)
+
+Com a `X-Woo-Key` configurada, o gateway entrega direto no receptor de entrada do woorkspace:
+
+```
+POST https://api.woorkspace.com.br/hooks/{receiverID}
+X-Woo-Key: whk_...            (de GATEWAY_WEBHOOK_HEADERS)
+X-Woo-Signature: sha256=...   (HMAC do segredo)
+X-Woo-Timestamp: 1700000000
+X-Woo-Delivery: whd_...       (dedupe estável)
+X-Woo-Event: message.received
+```
+
+O receptor valida a `X-Woo-Key`, processa o evento e grava um **receipt**; a dedupe é feita por
+`X-Woo-Delivery`. Se preferir não expor receiver, a alternativa continua sendo `list_inbox` por
+polling.
+
+### 4. Validar a assinatura (recomendado em receptores próprios)
+
+O gateway assina `HMAC-SHA256(secret, <timestamp> + "." + <corpo bruto>)` e envia
+`X-Woo-Signature: sha256=<hex>`. Exemplo em Python:
+
+```python
+import hashlib
+import hmac
+import time
+
+def assinatura_valida(secret: str, timestamp: str, signature: str, body: bytes) -> bool:
+    # Rejeita replay: aceite, por exemplo, no máximo 5 minutos de diferença.
+    try:
+        if abs(time.time() - int(timestamp)) > 300:
+            return False
+    except ValueError:
+        return False
+    expected = "sha256=" + hmac.new(
+        secret.encode("utf-8"),
+        timestamp.encode("utf-8") + b"." + body,
+        hashlib.sha256,
+    ).hexdigest()
+    return hmac.compare_digest(expected, signature)
+```
+
+Use o **corpo bruto** (bytes recebidos), antes de qualquer parse/reescrita de JSON. Rejeite
+timestamp muito antigo ou muito futuro (proteção contra replay) e compare em tempo constante.
+
+A `X-Woo-Key` é a autenticação primária do receptor; a assinatura é uma camada extra que prova
+que o corpo partiu de quem conhece `GATEWAY_WEBHOOK_SECRET`. No receptor do woorkspace, a chave é
+validada pelo módulo de Webhooks; em receptores próprios, valide as duas coisas.
+
+### 5. Eventos e envelope
+
+```json
+{
+  "id": "whe_9f1c...",
+  "type": "message.received",
+  "occurred_at": "2026-11-29T12:00:00Z",
+  "data": { "...": "..." }
+}
+```
+
+| `type` | `data` | Uso típico |
+| --- | --- | --- |
+| `message.received` | `id`, `chat_jid`, `chat_phone`, `sender_jid`, `sender_phone`, `sender_name`, `is_group`, `type`, `text`, `media_mime`, `media_filename`, `media_size`, `reply_to_id`, `timestamp` | Disparar resposta/atendimento; ignorar grupos se não fizer sentido |
+| `message.receipt` | `message_ids[]`, `type` (`delivered`/`read`/`played`), `chat_jid`, `participant`, `timestamp` | Atualizar status de entrega/leitura da cobrança |
+| `connection.updated` | snapshot da sessão (`state`, `connected`, `logged_in`, `phone`, `last_error`, ...) | Alertar quando o número cair |
+| `webhook.test` | `message`, `sent_at` | Validar a ponta a ponta |
+
+Deduplicação: use **`X-Woo-Delivery`** como chave estável (o gateway a deriva do corpo; reenvios da
+mesma entrega mantêm o valor). O `id` do envelope identifica o evento, mas um novo evento tem novo
+`id`. O receptor do woorkspace já deduplica por `X-Woo-Delivery` quando presente.
+
+Fila e retentativa (lado do gateway): entrega a cada 2 s, até **8 tentativas** com backoff
+5 s → 20 min; depois disso o evento é descartado com erro registrado. Entregas concluídas são
+purgadas após 7 dias. Acompanhe `counters.webhooks_pending` em `get_status`.
+
+### 6. Testar a ponta a ponta
+
+```bash
+curl -s -X POST -H "X-API-Key: $KEY" "$BASE/api/v1/webhooks/test" | jq
+# { "data": { "enqueued": true } }
+```
+
+- `409 CONFLICT` = webhook desligado (falta `GATEWAY_WEBHOOK_URL`/`GATEWAY_WEBHOOK_SECRET`);
+- o evento `webhook.test` deve chegar ao receiver em poucos segundos;
+- no receptor do woorkspace, confira os headers (`X-Woo-Key`, `X-Woo-Signature`,
+  `X-Woo-Delivery`) e o **receipt** gravado pelo módulo de Webhooks;
+- se o receptor aceitou (`2xx`), `counters.webhooks_pending` deve voltar a zero.
+
+---
+
+## Fluxo de mensagens recebidas
+
+```
+Cliente → WhatsApp → gateway (whatsmeow)
+                        │ grava app_message (direction=in)
+                        │ enfileira app_webhook_outbox (message.received)
+                        ▼
+     POST GATEWAY_WEBHOOK_URL  (X-Woo-Key, X-Woo-Signature, X-Woo-Delivery)
+                        │
+              ┌─────────┴──────────┐
+              ▼                    ▼
+      receptor do woorkspace  (alternativa)
+      valida X-Woo-Key +      automação chama list_inbox
+      assinatura; receipt
+              │                    │
+              └────────► automação do woorkspace ◄───────┘
+                              │
+                              ▼
+                  resposta: send_text/send_link/...
+```
+
+O gateway **não responde automaticamente** a mensagens recebidas: quem decide se/como responder é
+a automação do woorkspace. Também não baixa mídia recebida (só metadados); se a automação precisar
+do arquivo, isso exige outro canal/fluxo.
+
+Boas práticas de consumo:
+
+- valide a assinatura e o timestamp antes de processar;
+- deduplique por `X-Woo-Delivery`;
+- trate `message.received` com `is_group: true` separadamente;
+- use `reply_to_id` para encadear respostas quando o cliente respondeu a uma mensagem sua;
+- limite respostas automáticas (evite loop/perfil de spam);
+- se o cliente pedir para não receber mais, registre opt-out e pare.
+
+---
+
+## Regenerar e validar o manifesto
+
+Sempre que o OpenAPI mudar (`internal/api/openapi.yaml`), o manifesto precisa ser regenerado e
+validado com o **lint real** do woorkspace. O repositório traz a ferramenta:
+
+- [`ops/woorkspace-lint/main.go.txt`](../ops/woorkspace-lint/main.go.txt) — importador
+  `openapi.Convert` + `domain.DecodeManifest` + validação das amostras `output` (o Makefile copia
+  o conteúdo para `woorkspace-backend/tools/openapi-check/main.go` antes de executar);
+- [`ops/samples.json`](../ops/samples.json) — respostas de exemplo por operação;
+- [`ops/build_integration_manifest.py`](../ops/build_integration_manifest.py) — aplica identidade
+  visual/nome do segredo ao manifesto gerado.
+
+### Com o Makefile (recomendado)
+
+```bash
+# O checkout do woorkspace-backend deve estar em ../wkspace/woorkspace-backend
+# (ou ajuste: make integration-verify WOORKSPACE=/caminho/woorkspace-backend)
+make integration-verify
+```
+
+O alvo copia o verificador para `woorkspace-backend/tools/openapi-check`, roda o importador e o
+lint do domínio e valida `ops/samples.json` contra os schemas `output`. Falha se o OpenAPI ou o
+manifesto deixarem de ser aceitos.
+
+### Regenerar o manifesto
+
+```bash
+mkdir -p ../wkspace/woorkspace-backend/tools/openapi-check
+cp ops/woorkspace-lint/main.go.txt ../wkspace/woorkspace-backend/tools/openapi-check/main.go
+
+cd ../wkspace/woorkspace-backend
+go run ./tools/openapi-check \
+  -doc ../../woorkspace-whatsapp/internal/api/openapi.yaml \
+  -out /tmp/woorkspace-whatsapp-base.json \
+  -manifest ../woorkspace-whatsapp/integrations/woorkspace-integration.json \
+  -samples ../woorkspace-whatsapp/ops/samples.json
+
+cd ../../woorkspace-whatsapp
+python ops/build_integration_manifest.py \
+  /tmp/woorkspace-whatsapp-base.json \
+  integrations/woorkspace-integration.json
+
+make integration-verify   # valida o resultado final
+```
+
+Depois de alterar o manifesto, **reimporte/atualize a integração no woorkspace** e confira o
+segredo `WHATSAPP_API_KEY` e o `base_url`.
+
+---
+
+## Troubleshooting da integração
+
+| Sintoma | Causa provável | O que fazer |
+| --- | --- | --- |
+| Importação por URL falha | Woorkspace não alcança o gateway, TLS inválido ou URL errada | Teste `curl https://<host>/openapi.yaml` de fora; confira o certificado; importe o JSON do manifesto como alternativa |
+| Operações faltando/apenas algumas | OpenAPI diferente do manifesto | Rode `make integration-verify`, reimporte; confira se o domínio em `servers[0].url` é o correto |
+| `401 UNAUTHORIZED` no teste | Segredo ausente/nome errado/valor diferente | Confira o segredo `WHATSAPP_API_KEY`; compare com `GATEWAY_API_KEYS`; veja `request_id` nos logs |
+| `409 WHATSAPP_NOT_PAIRED` | Número não pareado | Abra `/ui`, escaneie o QR ou use `/api/v1/pairing/phone` |
+| `503 WHATSAPP_NOT_CONNECTED` | Sessão pareada, mas offline | Aguarde a reconexão automática; verifique `/api/v1/status` e logs; se persistir, pareie de novo |
+| `422 VALIDATION` | Campo desconhecido, telefone inválido, texto vazio, tipo de mídia inválido | Corrija o payload; o gateway rejeita campos não previstos no schema |
+| `429 RATE_LIMITED` | Limite local (240/min global e por chave) ou `rate_limit_per_min` do manifesto/runner | Respeite `Retry-After`; reduza volume; use `send_bulk` com intervalo |
+| `413 PAYLOAD_TOO_LARGE` | Mídia/base64 acima do limite | Use arquivo ≤ 16 MiB e base64 ≤ 3 MiB; prefira URL |
+| `502 UPSTREAM_UNAVAILABLE` | Falha ao baixar/decodificar mídia | Confira URL https pública/status do host; pode ser retentável |
+| Timeout na operação | Chamada passou do `timeout_ms` da operação (8–15 s; `send_media`/`send_bulk` têm 15 s) | Use mídia menor/link; para lotes, divida em lotes menores |
+| Webhook retorna 401 | `X-Woo-Key` ausente/errada em `GATEWAY_WEBHOOK_HEADERS`, receiver revogado/desabilitado ou URL de outro receiver | Confira a chave `whk_...` no header, a URL e o estado do receiver; se a chave foi perdida, recrie o receiver e atualize o header |
+| Webhook não chega | URL/segredo/`X-Woo-Key` ausentes ou receiver fora do ar | Teste com `webhooks/test`; confira `GATEWAY_WEBHOOK_URL`, `GATEWAY_WEBHOOK_SECRET`, `GATEWAY_WEBHOOK_HEADERS` e `webhooks_pending` |
+| Eventos duplicados | Retentativa/entrega “at least once” | Deduplique por `X-Woo-Delivery` |
+| Mensagem recebida não aparece | `since` avançado, ou mensagem de grupo/broadcast ignorada | Revise o filtro; consulte sem `since` e confira `is_group` |
+
+---
+
+## Checklist de ativação
+
+- [ ] Gateway online por HTTPS (`/healthz`, `/openapi.yaml` acessíveis).
+- [ ] Número pareado (`get_status` com `state: connected`).
+- [ ] Integração importada com **11 operações**.
+- [ ] Segredo `WHATSAPP_API_KEY` configurado e testado.
+- [ ] `send_text` de teste chegou ao celular.
+- [ ] Automação de lembrete/cobrança configurada com opt-in.
+- [ ] (`opcional`) Receiver de webhook configurado com `X-Woo-Key` via
+  `GATEWAY_WEBHOOK_HEADERS` e `webhook.test` recebido/validado.
+- [ ] (`opcional`) `list_inbox` configurado como fallback.
+- [ ] Logs e `counters.webhooks_pending` monitorados ([OPERAÇÃO](OPERACAO.md)).
