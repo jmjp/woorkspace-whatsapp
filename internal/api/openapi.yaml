@@ -1,0 +1,461 @@
+openapi: 3.0.3
+info:
+  title: woorkspace WhatsApp (whatsmeow)
+  version: 1.0.0
+  description: |
+    Gateway WhatsApp próprio do woorkspace, construído sobre a biblioteca
+    whatsmeow (WhatsApp Web multidispositivo). Este documento é importado pelo
+    módulo de Integrações do woorkspace: cada operação vira uma ação chamável
+    pela automação (lembretes, cobranças, links, avisos).
+
+    Autenticação: header X-API-Key com a chave configurada no gateway
+    (GATEWAY_API_KEYS). O número precisa estar pareado uma única vez em /ui.
+  contact:
+    name: woorkspace
+servers:
+  - url: https://whatsapp.13.140.236.19.sslip.io
+    description: Gateway de produção (Dokploy, projeto separado)
+security:
+  - ApiKeyAuth: []
+paths:
+  /api/v1/status:
+    get:
+      operationId: get_status
+      summary: Status da conexão do WhatsApp
+      description: Informa se o número está pareado, conectado e quais contadores existem.
+      responses:
+        "200":
+          description: Estado atual
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      gateway:
+                        type: object
+                        properties:
+                          version: {type: string}
+                          uptime_seconds: {type: integer}
+                          webhook_enabled: {type: boolean}
+                      whatsapp:
+                        type: object
+                        properties:
+                          state: {type: string}
+                          connected: {type: boolean}
+                          logged_in: {type: boolean}
+                          jid: {type: string}
+                          phone: {type: string}
+                          push_name: {type: string}
+                          connected_at: {type: string, format: date-time}
+                          last_error: {type: string}
+                      counters:
+                        type: object
+                        properties:
+                          inbound: {type: integer}
+                          outbound: {type: integer}
+                          webhooks_pending: {type: integer}
+  /api/v1/messages/text:
+    post:
+      operationId: send_text
+      summary: Enviar mensagem de texto
+      description: Envia um texto para um telefone (E.164 com DDI) ou JID de grupo.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, text]
+              properties:
+                to:
+                  type: string
+                  title: Destino
+                  description: Telefone com DDI (ex. 5511999998888) ou JID (5511...@s.whatsapp.net, 1203...@g.us)
+                  example: "5511999998888"
+                text:
+                  type: string
+                  title: Texto
+                  description: Conteúdo da mensagem (até 16.000 caracteres)
+                  example: "Olá! Seu boleto vence amanhã."
+      responses:
+        "200":
+          description: Mensagem aceita pelo WhatsApp
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: {type: string}
+                      to: {type: string}
+                      chat_jid: {type: string}
+                      phone: {type: string}
+                      type: {type: string}
+                      status: {type: string}
+                      timestamp: {type: string, format: date-time}
+  /api/v1/messages/link:
+    post:
+      operationId: send_link
+      summary: Enviar link com prévia
+      description: Envia um link (com texto e metadados opcionais de prévia).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, url]
+              properties:
+                to:
+                  type: string
+                  title: Destino
+                  example: "5511999998888"
+                url:
+                  type: string
+                  title: URL
+                  example: "https://app.woorkspace.com.br/pagamento/123"
+                title:
+                  type: string
+                  title: Título da prévia
+                description:
+                  type: string
+                  title: Descrição da prévia
+                text:
+                  type: string
+                  title: Texto enviado
+                  description: Quando vazio, a própria URL é o texto.
+      responses:
+        "200":
+          description: Link aceito pelo WhatsApp
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: {type: string}
+                      to: {type: string}
+                      chat_jid: {type: string}
+                      status: {type: string}
+                      timestamp: {type: string, format: date-time}
+  /api/v1/messages/media:
+    post:
+      operationId: send_media
+      summary: Enviar imagem, vídeo, áudio ou documento
+      description: |
+        Envia mídia a partir de uma URL https pública ou de base64. O gateway
+        baixa (ou decodifica), valida o tamanho, sobe para o WhatsApp e envia.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [to, type]
+              properties:
+                to:
+                  type: string
+                  title: Destino
+                  example: "5511999998888"
+                type:
+                  type: string
+                  title: Tipo
+                  enum: [image, video, audio, voice, document]
+                  example: image
+                url:
+                  type: string
+                  title: URL pública da mídia
+                  description: https obrigatório (exceto em testes locais)
+                base64:
+                  type: string
+                  title: Conteúdo em base64
+                  description: Alternativa à URL; máximo de 3 MiB de base64
+                mimetype:
+                  type: string
+                  title: MIME type
+                  description: Opcional; inferido do arquivo quando vazio
+                filename:
+                  type: string
+                  title: Nome do arquivo
+                  description: Usado em documentos
+                caption:
+                  type: string
+                  title: Legenda
+      responses:
+        "200":
+          description: Mídia aceita pelo WhatsApp
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      id: {type: string}
+                      to: {type: string}
+                      chat_jid: {type: string}
+                      type: {type: string}
+                      status: {type: string}
+                      timestamp: {type: string, format: date-time}
+  /api/v1/messages/bulk:
+    post:
+      operationId: send_bulk
+      summary: Enviar vários textos em lote
+      description: |
+        Envia até 50 mensagens de texto em sequência, com intervalo mínimo de
+        50 ms. Devolve o resultado item a item (uma falha não derruba o lote).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [messages]
+              properties:
+                interval_ms:
+                  type: integer
+                  title: Intervalo entre envios (ms)
+                  default: 300
+                  minimum: 50
+                  maximum: 5000
+                messages:
+                  type: array
+                  title: Mensagens
+                  items:
+                    type: object
+                    required: [to, text]
+                    properties:
+                      to:
+                        type: string
+                        title: Destino
+                      text:
+                        type: string
+                        title: Texto
+      responses:
+        "200":
+          description: Resultado do lote
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      sent: {type: integer}
+                      failed: {type: integer}
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            to: {type: string}
+                            ok: {type: boolean}
+                            id: {type: string}
+                            error: {type: string}
+                            code: {type: string}
+  /api/v1/messages/{id}:
+    get:
+      operationId: get_message
+      summary: Consultar mensagem e recibos
+      description: Devolve a mensagem gravada e o histórico de entrega/leitura.
+      parameters:
+        - name: id
+          in: path
+          required: true
+          description: ID da mensagem devolvido no envio
+          schema: {type: string}
+      responses:
+        "200":
+          description: Mensagem e recibos
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      message:
+                        type: object
+                        properties:
+                          id: {type: string}
+                          direction: {type: string}
+                          chat_jid: {type: string}
+                          chat_phone: {type: string}
+                          type: {type: string}
+                          text: {type: string}
+                          status: {type: string}
+                          wa_timestamp: {type: string, format: date-time}
+                      receipts:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            type: {type: string}
+                            participant: {type: string}
+                            at: {type: string, format: date-time}
+  /api/v1/contacts/check:
+    get:
+      operationId: check_number
+      summary: Verificar se um telefone tem WhatsApp
+      parameters:
+        - name: phone
+          in: query
+          required: true
+          description: Telefone com DDI (ex. 5511999998888)
+          schema: {type: string}
+      responses:
+        "200":
+          description: Resultado da consulta
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      results:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            phone: {type: string}
+                            jid: {type: string}
+                            exists: {type: boolean}
+                            verified_name: {type: string}
+  /api/v1/inbox:
+    get:
+      operationId: list_inbox
+      summary: Listar mensagens recebidas
+      description: |
+        Devolve as mensagens recebidas em ordem cronológica. Use `since` para
+        polling incremental (o campo next_since serve para a próxima chamada).
+      parameters:
+        - name: since
+          in: query
+          required: false
+          description: RFC3339 ou timestamp unix (segundos ou milissegundos)
+          schema: {type: string}
+        - name: limit
+          in: query
+          required: false
+          description: Máximo de mensagens (1..500)
+          schema: {type: integer, minimum: 1, maximum: 500, default: 100}
+      responses:
+        "200":
+          description: Mensagens recebidas
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      count: {type: integer}
+                      next_since: {type: string, format: date-time}
+                      messages:
+                        type: array
+                        items:
+                          type: object
+                          properties:
+                            id: {type: string}
+                            chat_jid: {type: string}
+                            chat_phone: {type: string}
+                            sender_jid: {type: string}
+                            sender_phone: {type: string}
+                            sender_name: {type: string}
+                            type: {type: string}
+                            text: {type: string}
+                            media_mime: {type: string}
+                            media_filename: {type: string}
+                            wa_timestamp: {type: string, format: date-time}
+  /api/v1/pairing:
+    get:
+      operationId: get_pairing
+      summary: Estado do pareamento e QR atual
+      description: |
+        Devolve o estado da sessão e, quando estiver aguardando pareamento, o QR
+        em data URL (PNG). Use quando quiser parear pela automação/relatório.
+      responses:
+        "200":
+          description: Snapshot da sessão
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      state: {type: string}
+                      connected: {type: boolean}
+                      logged_in: {type: boolean}
+                      phone: {type: string}
+                      qr:
+                        type: object
+                        properties:
+                          code: {type: string}
+                          png_data_url: {type: string}
+                          expires_at: {type: string, format: date-time}
+  /api/v1/pairing/start:
+    post:
+      operationId: start_pairing
+      summary: Reiniciar o pareamento por QR
+      responses:
+        "202":
+          description: Pareamento reiniciado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      state: {type: string}
+  /api/v1/webhooks/test:
+    post:
+      operationId: test_webhook
+      summary: Enfileirar um evento de teste do webhook
+      description: Ajuda a validar a entrega para o receptor de webhooks do woorkspace.
+      responses:
+        "202":
+          description: Evento enfileirado
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: object
+                    properties:
+                      enqueued: {type: boolean}
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: X-API-Key
+      description: Chave configurada em GATEWAY_API_KEYS no gateway.

@@ -1,0 +1,36 @@
+# Compose para rodar o gateway fora do Dokploy (VPS, máquina local, staging).
+# No Dokploy de produção o serviço é criado como "Application" com Dockerfile;
+# este arquivo é o caminho manual equivalente.
+#
+# docker compose up -d --build
+name: woorkspace-whatsapp
+
+services:
+  gateway:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+    image: woorkspace-whatsapp:${VERSION:-latest}
+    restart: unless-stopped
+    env_file:
+      - .env
+    ports:
+      - "8080:8080"
+    volumes:
+      - whatsapp-data:/data
+    healthcheck:
+      test: ["CMD", "wget", "-qO-", "http://127.0.0.1:8080/healthz"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+volumes:
+  whatsapp-data:

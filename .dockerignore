@@ -1,0 +1,19 @@
+# artefatos de build/teste que não entram na imagem
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+coverage.out
+smoke.out
+smoke.err
+
+# segredos e ambiente
+.env
+.env.local
+.env.*.local
+
+# ferramentas de terceiros
+.idea/
+.vscode/
+.DS_Store

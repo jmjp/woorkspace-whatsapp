@@ -1,0 +1,143 @@
+{
+  "get_status": {
+    "data": {
+      "gateway": {
+        "version": "1.0.0",
+        "uptime_seconds": 120,
+        "webhook_enabled": true,
+        "api_rate_per_min": 240,
+        "max_media_bytes": 16777216
+      },
+      "whatsapp": {
+        "state": "connected",
+        "connected": true,
+        "logged_in": true,
+        "jid": "5511999998888:12@s.whatsapp.net",
+        "phone": "5511999998888",
+        "push_name": "Fulano",
+        "platform": "android",
+        "connected_at": "2026-11-29T12:00:00Z",
+        "updated_at": "2026-11-29T12:00:00Z",
+        "uptime_seconds": 120,
+        "last_error": ""
+      },
+      "counters": {
+        "inbound": 3,
+        "outbound": 7,
+        "webhooks_pending": 0
+      }
+    }
+  },
+  "send_text": {
+    "data": {
+      "id": "3EB0A1B2C3D4E5F6",
+      "to": "5511999998888@s.whatsapp.net",
+      "chat_jid": "5511999998888@s.whatsapp.net",
+      "phone": "5511999998888",
+      "type": "text",
+      "status": "sent",
+      "timestamp": "2026-11-29T12:00:01Z"
+    }
+  },
+  "send_link": {
+    "data": {
+      "id": "3EB0A1B2C3D4E5F7",
+      "to": "5511999998888@s.whatsapp.net",
+      "chat_jid": "5511999998888@s.whatsapp.net",
+      "status": "sent",
+      "timestamp": "2026-11-29T12:00:02Z"
+    }
+  },
+  "send_media": {
+    "data": {
+      "id": "3EB0A1B2C3D4E5F8",
+      "to": "5511999998888@s.whatsapp.net",
+      "chat_jid": "5511999998888@s.whatsapp.net",
+      "type": "image",
+      "status": "sent",
+      "timestamp": "2026-11-29T12:00:03Z"
+    }
+  },
+  "send_bulk": {
+    "data": {
+      "sent": 2,
+      "failed": 1,
+      "results": [
+        { "to": "5511999998888", "ok": true, "id": "3EB0A" },
+        { "to": "5511888887777", "ok": true, "id": "3EB0B" },
+        { "to": "5511777776666", "ok": false, "error": "sem WhatsApp", "code": "invalid_input" }
+      ]
+    }
+  },
+  "get_message": {
+    "data": {
+      "message": {
+        "id": "3EB0A1B2C3D4E5F6",
+        "direction": "out",
+        "chat_jid": "5511999998888@s.whatsapp.net",
+        "chat_phone": "5511999998888",
+        "type": "text",
+        "text": "Seu boleto vence amanhã",
+        "status": "delivered",
+        "wa_timestamp": "2026-11-29T12:00:01Z"
+      },
+      "receipts": [
+        { "type": "delivered", "participant": "5511999998888@s.whatsapp.net", "at": "2026-11-29T12:00:05Z" }
+      ]
+    }
+  },
+  "check_number": {
+    "data": {
+      "results": [
+        { "phone": "5511999998888", "jid": "5511999998888@s.whatsapp.net", "exists": true, "verified_name": "Loja Exemplo" }
+      ]
+    }
+  },
+  "list_inbox": {
+    "data": {
+      "count": 1,
+      "since": "2026-11-29T11:00:00Z",
+      "next_since": "2026-11-29T11:59:00Z",
+      "messages": [
+        {
+          "id": "3EB0INBOUND1",
+          "direction": "in",
+          "chat_jid": "5511888887777@s.whatsapp.net",
+          "chat_phone": "5511888887777",
+          "sender_jid": "5511888887777@s.whatsapp.net",
+          "sender_phone": "5511888887777",
+          "sender_name": "Cliente",
+          "type": "text",
+          "text": "Quero pagar",
+          "status": "received",
+          "wa_timestamp": "2026-11-29T11:59:00Z"
+        }
+      ]
+    }
+  },
+  "get_pairing": {
+    "data": {
+      "state": "pairing",
+      "connected": false,
+      "logged_in": false,
+      "phone": "",
+      "qr": {
+        "code": "2@abcdef,ghi@jklmnop",
+        "png_data_url": "data:image/png;base64,AAAA",
+        "expires_at": "2026-11-29T12:00:20Z"
+      }
+    }
+  },
+  "start_pairing": {
+    "data": {
+      "state": "pairing",
+      "connected": false,
+      "logged_in": false
+    }
+  },
+  "test_webhook": {
+    "data": {
+      "enqueued": true
+    }
+  }
+}

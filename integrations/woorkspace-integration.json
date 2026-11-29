@@ -1,0 +1,764 @@
+{
+  "abi": "integration/v1",
+  "auth": {
+    "header": "X-API-Key",
+    "secrets": [
+      {
+        "label": "API key do gateway (X-API-Key)",
+        "name": "WHATSAPP_API_KEY",
+        "required": true
+      }
+    ],
+    "type": "api_key"
+  },
+  "base_url": "https://whatsapp.13.140.236.19.sslip.io",
+  "brand": {
+    "license": "own",
+    "color": "#25D366",
+    "homepage": "https://woorkspace.com.br"
+  },
+  "description": "Gateway WhatsApp próprio do woorkspace, construído sobre whatsmeow (WhatsApp Web multidispositivo). Envie lembretes, cobranças, links e mídia pela automação; receba mensagens por webhook. Pareie o número uma única vez em /ui e configure a API key como segredo da integração.",
+  "name": "woorkspace WhatsApp (whatsmeow)",
+  "operations": [
+    {
+      "id": "check_number",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "phone": {
+            "description": "Telefone com DDI (ex. 5511999998888)",
+            "type": "string",
+            "x-woo-in": "query"
+          }
+        },
+        "required": [
+          "phone"
+        ],
+        "type": "object"
+      },
+      "label": "Verificar se um telefone tem WhatsApp",
+      "method": "GET",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "results": {
+                "items": {
+                  "properties": {
+                    "exists": {
+                      "type": "boolean"
+                    },
+                    "jid": {
+                      "type": "string"
+                    },
+                    "phone": {
+                      "type": "string"
+                    },
+                    "verified_name": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/contacts/check",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "list_inbox",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "default": 100,
+            "description": "Máximo de mensagens (1..500)",
+            "maximum": 500,
+            "minimum": 1,
+            "type": "integer",
+            "x-woo-in": "query"
+          },
+          "since": {
+            "description": "RFC3339 ou timestamp unix (segundos ou milissegundos)",
+            "type": "string",
+            "x-woo-in": "query"
+          }
+        },
+        "required": [],
+        "type": "object"
+      },
+      "label": "Listar mensagens recebidas",
+      "method": "GET",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "count": {
+                "type": "integer"
+              },
+              "messages": {
+                "items": {
+                  "properties": {
+                    "chat_jid": {
+                      "type": "string"
+                    },
+                    "chat_phone": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "media_filename": {
+                      "type": "string"
+                    },
+                    "media_mime": {
+                      "type": "string"
+                    },
+                    "sender_jid": {
+                      "type": "string"
+                    },
+                    "sender_name": {
+                      "type": "string"
+                    },
+                    "sender_phone": {
+                      "type": "string"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    },
+                    "wa_timestamp": {
+                      "format": "date-time",
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "next_since": {
+                "format": "date-time",
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/inbox",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "send_bulk",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "interval_ms": {
+            "default": 300,
+            "maximum": 5000,
+            "minimum": 50,
+            "title": "Intervalo entre envios (ms)",
+            "type": "integer",
+            "x-woo-in": "body"
+          },
+          "messages": {
+            "items": {
+              "properties": {
+                "text": {
+                  "title": "Texto",
+                  "type": "string"
+                },
+                "to": {
+                  "title": "Destino",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "to",
+                "text"
+              ],
+              "type": "object"
+            },
+            "type": "array",
+            "x-woo-in": "body"
+          }
+        },
+        "required": [
+          "messages"
+        ],
+        "type": "object"
+      },
+      "label": "Enviar vários textos em lote",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "failed": {
+                "type": "integer"
+              },
+              "results": {
+                "items": {
+                  "properties": {
+                    "code": {
+                      "type": "string"
+                    },
+                    "error": {
+                      "type": "string"
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "ok": {
+                      "type": "boolean"
+                    },
+                    "to": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "sent": {
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/messages/bulk",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "send_link",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "description": {
+            "title": "Descrição da prévia",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "text": {
+            "description": "Quando vazio, a própria URL é o texto.",
+            "title": "Texto enviado",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "title": {
+            "title": "Título da prévia",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "to": {
+            "title": "Destino",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "url": {
+            "title": "URL",
+            "type": "string",
+            "x-woo-in": "body"
+          }
+        },
+        "required": [
+          "to",
+          "url"
+        ],
+        "type": "object"
+      },
+      "label": "Enviar link com prévia",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "chat_jid": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "timestamp": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/messages/link",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "send_media",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "base64": {
+            "description": "Alternativa à URL; máximo de 3 MiB de base64",
+            "title": "Conteúdo em base64",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "caption": {
+            "title": "Legenda",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "filename": {
+            "description": "Usado em documentos",
+            "title": "Nome do arquivo",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "mimetype": {
+            "description": "Opcional; inferido do arquivo quando vazio",
+            "title": "MIME type",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "to": {
+            "title": "Destino",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "type": {
+            "enum": [
+              "image",
+              "video",
+              "audio",
+              "voice",
+              "document"
+            ],
+            "title": "Tipo",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "url": {
+            "description": "https obrigatório (exceto em testes locais)",
+            "title": "URL pública da mídia",
+            "type": "string",
+            "x-woo-in": "body"
+          }
+        },
+        "required": [
+          "to",
+          "type"
+        ],
+        "type": "object"
+      },
+      "label": "Enviar imagem, vídeo, áudio ou documento",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "chat_jid": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "timestamp": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/messages/media",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "send_text",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "text": {
+            "description": "Conteúdo da mensagem (até 16.000 caracteres)",
+            "title": "Texto",
+            "type": "string",
+            "x-woo-in": "body"
+          },
+          "to": {
+            "description": "Telefone com DDI (ex. 5511999998888) ou JID (5511...@s.whatsapp.net, 1203...@g.us)",
+            "title": "Destino",
+            "type": "string",
+            "x-woo-in": "body"
+          }
+        },
+        "required": [
+          "text",
+          "to"
+        ],
+        "type": "object"
+      },
+      "label": "Enviar mensagem de texto",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "chat_jid": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "status": {
+                "type": "string"
+              },
+              "timestamp": {
+                "format": "date-time",
+                "type": "string"
+              },
+              "to": {
+                "type": "string"
+              },
+              "type": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/messages/text",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "get_message",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "description": "ID da mensagem devolvido no envio",
+            "type": "string",
+            "x-woo-in": "path"
+          }
+        },
+        "required": [
+          "id"
+        ],
+        "type": "object"
+      },
+      "label": "Consultar mensagem e recibos",
+      "method": "GET",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "message": {
+                "properties": {
+                  "chat_jid": {
+                    "type": "string"
+                  },
+                  "chat_phone": {
+                    "type": "string"
+                  },
+                  "direction": {
+                    "type": "string"
+                  },
+                  "id": {
+                    "type": "string"
+                  },
+                  "status": {
+                    "type": "string"
+                  },
+                  "text": {
+                    "type": "string"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "wa_timestamp": {
+                    "format": "date-time",
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "receipts": {
+                "items": {
+                  "properties": {
+                    "at": {
+                      "format": "date-time",
+                      "type": "string"
+                    },
+                    "participant": {
+                      "type": "string"
+                    },
+                    "type": {
+                      "type": "string"
+                    }
+                  },
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/messages/{id}",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "get_pairing",
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "label": "Estado do pareamento e QR atual",
+      "method": "GET",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "connected": {
+                "type": "boolean"
+              },
+              "logged_in": {
+                "type": "boolean"
+              },
+              "phone": {
+                "type": "string"
+              },
+              "qr": {
+                "properties": {
+                  "code": {
+                    "type": "string"
+                  },
+                  "expires_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "png_data_url": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              },
+              "state": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/pairing",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "start_pairing",
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "label": "Reiniciar o pareamento por QR",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "state": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/pairing/start",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "get_status",
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "label": "Status da conexão do WhatsApp",
+      "method": "GET",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "counters": {
+                "properties": {
+                  "inbound": {
+                    "type": "integer"
+                  },
+                  "outbound": {
+                    "type": "integer"
+                  },
+                  "webhooks_pending": {
+                    "type": "integer"
+                  }
+                },
+                "type": "object"
+              },
+              "gateway": {
+                "properties": {
+                  "uptime_seconds": {
+                    "type": "integer"
+                  },
+                  "version": {
+                    "type": "string"
+                  },
+                  "webhook_enabled": {
+                    "type": "boolean"
+                  }
+                },
+                "type": "object"
+              },
+              "whatsapp": {
+                "properties": {
+                  "connected": {
+                    "type": "boolean"
+                  },
+                  "connected_at": {
+                    "format": "date-time",
+                    "type": "string"
+                  },
+                  "jid": {
+                    "type": "string"
+                  },
+                  "last_error": {
+                    "type": "string"
+                  },
+                  "logged_in": {
+                    "type": "boolean"
+                  },
+                  "phone": {
+                    "type": "string"
+                  },
+                  "push_name": {
+                    "type": "string"
+                  },
+                  "state": {
+                    "type": "string"
+                  }
+                },
+                "type": "object"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/status",
+      "timeout_ms": 8000
+    },
+    {
+      "id": "test_webhook",
+      "input": {
+        "additionalProperties": false,
+        "properties": {},
+        "required": [],
+        "type": "object"
+      },
+      "label": "Enfileirar um evento de teste do webhook",
+      "method": "POST",
+      "output": {
+        "properties": {
+          "data": {
+            "properties": {
+              "enqueued": {
+                "type": "boolean"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "data"
+        ],
+        "type": "object"
+      },
+      "path": "/api/v1/webhooks/test",
+      "timeout_ms": 8000
+    }
+  ],
+  "slug": "woorkspace-whatsapp-whatsmeow",
+  "version": "1.0.0"
+}

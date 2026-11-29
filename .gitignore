@@ -1,0 +1,23 @@
+# binÃ¡rios e dados locais
+bin/
+data/
+*.db
+*.db-shm
+*.db-wal
+coverage.out
+smoke.out
+smoke.err
+
+# segredos
+.env
+.env.local
+.env.*.local
+
+# editores e SO
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+
+# estado local de deploy (contém a API key)
+ops/dokploy/state.local.json

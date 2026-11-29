@@ -1,0 +1,351 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>woorkspace · WhatsApp gateway</title>
+<style>
+  :root {
+    --bg: #0b1210;
+    --panel: #101a17;
+    --panel-2: #14211d;
+    --line: #21362f;
+    --text: #e7f4ee;
+    --muted: #8aa79c;
+    --accent: #25d366;
+    --accent-2: #0f6b3a;
+    --danger: #ff6b6b;
+    --warn: #ffcc66;
+    --radius: 14px;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: radial-gradient(1200px 600px at 20% -10%, #13332a 0%, var(--bg) 55%);
+    color: var(--text); font: 15px/1.5 "Segoe UI", system-ui, -apple-system, sans-serif;
+    min-height: 100vh;
+  }
+  header {
+    display: flex; align-items: center; gap: 14px; padding: 18px 26px;
+    border-bottom: 1px solid var(--line); background: rgba(10,18,15,.72); backdrop-filter: blur(8px);
+    position: sticky; top: 0; z-index: 5;
+  }
+  .logo {
+    width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+    background: linear-gradient(145deg, var(--accent), var(--accent-2)); color: #04210f;
+    font-weight: 800; font-size: 18px;
+  }
+  header h1 { font-size: 16px; margin: 0; font-weight: 700; letter-spacing: .2px; }
+  header small { color: var(--muted); display: block; font-weight: 500; font-size: 12px; }
+  .spacer { flex: 1; }
+  main { max-width: 1180px; margin: 0 auto; padding: 26px; display: grid; gap: 18px; grid-template-columns: 1.15fr .85fr; }
+  @media (max-width: 900px) { main { grid-template-columns: 1fr; padding: 16px; } }
+  .card { background: linear-gradient(180deg, var(--panel), var(--panel-2)); border: 1px solid var(--line); border-radius: var(--radius); padding: 18px; }
+  .card h2 { margin: 0 0 12px; font-size: 14px; text-transform: uppercase; letter-spacing: .9px; color: var(--muted); }
+  .row { display: flex; gap: 10px; flex-wrap: wrap; }
+  label { font-size: 12px; color: var(--muted); display: block; margin-bottom: 5px; }
+  input, select, textarea {
+    width: 100%; background: #0a1411; border: 1px solid var(--line); color: var(--text);
+    border-radius: 10px; padding: 10px 12px; font: inherit; outline: none;
+  }
+  input:focus, select:focus, textarea:focus { border-color: var(--accent-2); box-shadow: 0 0 0 3px rgba(37,211,102,.12); }
+  textarea { min-height: 84px; resize: vertical; }
+  button {
+    border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 650; cursor: pointer;
+    background: linear-gradient(145deg, var(--accent), #18a34b); color: #04210f;
+  }
+  button.secondary { background: #1b2b26; color: var(--text); border: 1px solid var(--line); }
+  button.danger { background: #3a1b1b; color: #ffb4b4; border: 1px solid #5b2626; }
+  button:disabled { opacity: .45; cursor: not-allowed; }
+  .field { margin-bottom: 12px; }
+  .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  @media (max-width: 600px) { .grid-2 { grid-template-columns: 1fr; } }
+  .badge { display: inline-flex; align-items: center; gap: 7px; border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; font-size: 12px; color: var(--muted); }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+  .dot.on { background: var(--accent); box-shadow: 0 0 0 4px rgba(37,211,102,.16); }
+  .dot.off { background: var(--danger); }
+  .dot.wait { background: var(--warn); }
+  .qr-wrap { display: grid; place-items: center; padding: 16px; background: #fff; border-radius: 12px; min-height: 260px; }
+  .qr-wrap img { width: 260px; height: 260px; image-rendering: pixelated; }
+  .kv { display: grid; grid-template-columns: 140px 1fr; gap: 6px 12px; font-size: 13px; }
+  .kv span:nth-child(odd) { color: var(--muted); }
+  code { background: #0a1411; border: 1px solid var(--line); padding: 1px 6px; border-radius: 6px; font-size: 12px; }
+  .log { margin-top: 14px; background: #08100d; border: 1px solid var(--line); border-radius: 10px; padding: 10px; font: 12px/1.55 ui-monospace, Consolas, monospace; color: #9fd8bc; max-height: 220px; overflow: auto; white-space: pre-wrap; }
+  .msg { border-left: 3px solid var(--accent-2); padding: 7px 10px; margin-bottom: 7px; background: #0b1613; border-radius: 0 8px 8px 0; font-size: 13px; }
+  .msg b { color: var(--accent); }
+  .hint { font-size: 12px; color: var(--muted); }
+  .full { grid-column: 1 / -1; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">w</div>
+  <div>
+    <h1>WhatsApp gateway <small>whatsmeow · projeto separado do woorkspace</small></h1>
+  </div>
+  <div class="spacer"></div>
+  <span class="badge"><span id="dot" class="dot"></span><span id="stateLabel">carregando…</span></span>
+</header>
+
+<main>
+  <section class="card">
+    <h2>Conexão</h2>
+    <div class="field">
+      <label for="apiKey">API key do gateway (fica só neste navegador)</label>
+      <div class="row">
+        <input id="apiKey" type="password" placeholder="cole a GATEWAY_API_KEYS" autocomplete="off" style="flex:1;min-width:220px">
+        <button id="saveKey" class="secondary">Salvar</button>
+      </div>
+      <div class="hint">A mesma chave que você configura no woorkspace (header <code>X-API-Key</code>).</div>
+    </div>
+
+    <div class="kv" id="kv">
+      <span>Estado</span><span id="kvState">—</span>
+      <span>Número</span><span id="kvPhone">—</span>
+      <span>Nome</span><span id="kvPushName">—</span>
+      <span>Conectado em</span><span id="kvConnectedAt">—</span>
+      <span>Enviadas / recebidas</span><span id="kvCounters">—</span>
+      <span>Webhook</span><span id="kvWebhook">—</span>
+    </div>
+
+    <div id="qrBox" class="hidden" style="margin-top:16px">
+      <div class="hint" style="margin-bottom:8px">Escaneie no celular: <b>WhatsApp → Dispositivos conectados → Conectar dispositivo</b>. O QR troca sozinho.</div>
+      <div class="qr-wrap"><img id="qrImg" alt="QR de pareamento"></div>
+    </div>
+
+    <div class="row" style="margin-top:16px">
+      <button id="startPair">Gerar novo QR</button>
+      <button id="logout" class="danger">Desconectar número</button>
+    </div>
+
+    <div class="grid-2" style="margin-top:16px">
+      <div class="field">
+        <label for="pairPhone">Parear por código (sem câmera)</label>
+        <input id="pairPhone" placeholder="5511999998888">
+      </div>
+      <div class="field" style="align-self:end">
+        <button id="pairByPhoneBtn" class="secondary">Gerar código de 8 dígitos</button>
+      </div>
+    </div>
+    <div id="pairCode" class="log hidden"></div>
+  </section>
+
+  <section class="card">
+    <h2>Enviar mensagem de teste</h2>
+    <div class="field">
+      <label for="to">Destino (telefone com DDI ou JID)</label>
+      <input id="to" placeholder="5511999998888">
+    </div>
+    <div class="field">
+      <label for="text">Texto</label>
+      <textarea id="text" placeholder="Olá! Esta é uma mensagem de teste do gateway."></textarea>
+    </div>
+    <div class="row">
+      <button id="sendText">Enviar texto</button>
+      <button id="testWebhook" class="secondary">Testar webhook</button>
+      <button id="clearLog" class="secondary">Limpar log</button>
+    </div>
+    <div class="field" style="margin-top:16px">
+      <label for="checkPhone">Consultar se o número tem WhatsApp</label>
+      <div class="row">
+        <input id="checkPhone" placeholder="5511999998888" style="flex:1;min-width:200px">
+        <button id="checkBtn" class="secondary">Consultar</button>
+      </div>
+    </div>
+    <div id="log" class="log"></div>
+  </section>
+
+  <section class="card full">
+    <h2>Mídia por URL</h2>
+    <div class="grid-2">
+      <div class="field">
+        <label for="mediaTo">Destino</label>
+        <input id="mediaTo" placeholder="5511999998888">
+      </div>
+      <div class="field">
+        <label for="mediaType">Tipo</label>
+        <select id="mediaType">
+          <option value="image">imagem</option>
+          <option value="video">vídeo</option>
+          <option value="audio">áudio</option>
+          <option value="voice">nota de voz</option>
+          <option value="document">documento</option>
+        </select>
+      </div>
+      <div class="field">
+        <label for="mediaURL">URL pública (https)</label>
+        <input id="mediaURL" placeholder="https://exemplo.com/foto.jpg">
+      </div>
+      <div class="field">
+        <label for="mediaCaption">Legenda (opcional)</label>
+        <input id="mediaCaption" placeholder="Segue o boleto 😉">
+      </div>
+    </div>
+    <button id="sendMedia">Enviar mídia</button>
+  </section>
+
+  <section class="card full">
+    <h2>Inbox (mensagens recebidas) <button id="refreshInbox" class="secondary" style="float:right;padding:4px 10px;font-size:12px">Atualizar</button></h2>
+    <div id="inbox"><div class="hint">Sem mensagens carregadas.</div></div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const state = { key: localStorage.getItem("waGatewayKey") || "", timer: null, inboxTimer: null };
+
+  function log(line) {
+    const el = $("log");
+    const stamp = new Date().toLocaleTimeString("pt-BR");
+    el.textContent = `[${stamp}] ${line}\n` + el.textContent;
+  }
+
+  async function call(path, options = {}) {
+    const headers = options.headers || {};
+    if (state.key) headers["X-API-Key"] = state.key;
+    if (options.body) headers["Content-Type"] = "application/json";
+    const response = await fetch(path, { ...options, headers });
+    const text = await response.text();
+    let payload = null;
+    try { payload = text ? JSON.parse(text) : null; } catch { payload = { raw: text }; }
+    if (!response.ok) {
+      const message = payload?.error?.message || `HTTP ${response.status}`;
+      const error = new Error(message);
+      error.payload = payload;
+      error.status = response.status;
+      throw error;
+    }
+    return payload;
+  }
+
+  function setState(snap) {
+    const dot = $("dot");
+    dot.className = "dot " + (snap.connected ? "on" : snap.state === "pairing" ? "wait" : "off");
+    const labels = {
+      connected: "conectado", pairing: "aguardando pareamento",
+      disconnected: "desconectado", logged_out: "desconectado do celular", starting: "iniciando",
+    };
+    $("stateLabel").textContent = labels[snap.state] || snap.state;
+    $("kvState").textContent = snap.state + (snap.logged_in ? " · pareado" : " · sem sessão");
+    $("kvPhone").textContent = snap.phone ? "+" + snap.phone : (snap.jid || "—");
+    $("kvPushName").textContent = snap.push_name || "—";
+    $("kvConnectedAt").textContent = snap.connected_at ? new Date(snap.connected_at).toLocaleString("pt-BR") : "—";
+
+    const box = $("qrBox");
+    if (snap.qr && snap.qr.png_data_url) {
+      box.classList.remove("hidden");
+      $("qrImg").src = snap.qr.png_data_url;
+    } else {
+      box.classList.add("hidden");
+    }
+    if (snap.last_error) $("kvState").title = snap.last_error;
+  }
+
+  async function poll() {
+    if (!state.key) { $("stateLabel").textContent = "informe a API key"; return; }
+    try {
+      const payload = await call("/api/v1/status");
+      setState(payload.data.whatsapp);
+      const counters = payload.data.counters || {};
+      $("kvCounters").textContent = `${counters.outbound || 0} / ${counters.inbound || 0}`;
+      $("kvWebhook").textContent = payload.data.gateway.webhook_enabled
+        ? `ligado (${counters.webhooks_pending || 0} na fila)` : "desligado";
+    } catch (error) {
+      $("stateLabel").textContent = error.status === 401 ? "API key inválida" : "erro ao consultar";
+      $("dot").className = "dot off";
+    }
+  }
+
+  async function refreshInbox() {
+    if (!state.key) return;
+    try {
+      const payload = await call("/api/v1/inbox?limit=20");
+      const messages = payload.data.messages || [];
+      const container = $("inbox");
+      if (!messages.length) { container.innerHTML = '<div class="hint">Nenhuma mensagem recebida ainda.</div>'; return; }
+      container.innerHTML = messages.map((msg) => {
+        const when = new Date(msg.wa_timestamp).toLocaleString("pt-BR");
+        const from = msg.sender_phone ? "+" + msg.sender_phone : msg.sender_jid;
+        const body = msg.text || `[${msg.type}]`;
+        return `<div class="msg"><b>${escapeHtml(from)}</b> · ${escapeHtml(when)} · ${escapeHtml(msg.type)}<br>${escapeHtml(body)}</div>`;
+      }).join("");
+    } catch (error) {
+      $("inbox").innerHTML = `<div class="hint">Falha ao carregar: ${escapeHtml(error.message)}</div>`;
+    }
+  }
+
+  function escapeHtml(value) {
+    return String(value ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  }
+
+  $("saveKey").onclick = () => {
+    state.key = $("apiKey").value.trim();
+    localStorage.setItem("waGatewayKey", state.key);
+    log(state.key ? "API key salva neste navegador." : "API key removida.");
+    poll();
+  };
+  $("startPair").onclick = async () => {
+    try { const p = await call("/api/v1/pairing/start", { method: "POST" }); setState(p.data); log("Pareamento solicitado; aguardando QR…"); }
+    catch (e) { log("Falha ao iniciar pareamento: " + e.message); }
+  };
+  $("pairByPhoneBtn").onclick = async () => {
+    const phone = $("pairPhone").value.trim();
+    if (!phone) { log("Informe o telefone com DDI."); return; }
+    try {
+      const p = await call("/api/v1/pairing/phone", { method: "POST", body: JSON.stringify({ phone }) });
+      $("pairCode").classList.remove("hidden");
+      $("pairCode").textContent = `Código: ${p.data.code}\n\n${p.data.how_to}`;
+      log("Código de pareamento gerado.");
+    } catch (e) { log("Falha ao gerar código: " + e.message); }
+  };
+  $("logout").onclick = async () => {
+    if (!confirm("Desconectar o número? O woorkspace vai parar de enviar até parear de novo.")) return;
+    try { await call("/api/v1/pairing/logout", { method: "POST" }); log("Sessão encerrada."); }
+    catch (e) { log("Falha ao desconectar: " + e.message); }
+  };
+  $("sendText").onclick = async () => {
+    const to = $("to").value.trim(), text = $("text").value.trim();
+    if (!to || !text) { log("Preencha destino e texto."); return; }
+    try {
+      const p = await call("/api/v1/messages/text", { method: "POST", body: JSON.stringify({ to, text }) });
+      log(`Enviado para ${to}: id ${p.data.id}`);
+    } catch (e) { log(`Falha no envio: ${e.message}`); }
+  };
+  $("sendMedia").onclick = async () => {
+    const body = {
+      to: $("mediaTo").value.trim(), type: $("mediaType").value,
+      url: $("mediaURL").value.trim(), caption: $("mediaCaption").value.trim(),
+    };
+    if (!body.to || !body.url) { log("Preencha destino e URL da mídia."); return; }
+    try {
+      const p = await call("/api/v1/messages/media", { method: "POST", body: JSON.stringify(body) });
+      log(`Mídia enviada para ${body.to}: id ${p.data.id}`);
+    } catch (e) { log(`Falha no envio de mídia: ${e.message}`); }
+  };
+  $("checkBtn").onclick = async () => {
+    const phone = $("checkPhone").value.trim();
+    if (!phone) { log("Informe o telefone."); return; }
+    try {
+      const p = await call("/api/v1/contacts/check?phone=" + encodeURIComponent(phone));
+      const result = (p.data.results || [])[0] || {};
+      log(result.exists ? `${phone} tem WhatsApp (${result.jid || "sem jid"}).` : `${phone} NÃO tem WhatsApp.`);
+    } catch (e) { log("Falha na consulta: " + e.message); }
+  };
+  $("testWebhook").onclick = async () => {
+    try { await call("/api/v1/webhooks/test", { method: "POST" }); log("Evento de teste enfileirado para o webhook."); }
+    catch (e) { log("Falha no teste de webhook: " + e.message); }
+  };
+  $("clearLog").onclick = () => { $("log").textContent = ""; };
+  $("refreshInbox").onclick = refreshInbox;
+
+  // Boot.
+  if (state.key) $("apiKey").value = state.key;
+  poll();
+  state.timer = setInterval(poll, 2500);
+  state.inboxTimer = setInterval(refreshInbox, 15000);
+  refreshInbox();
+})();
+</script>
+</body>
+</html>
