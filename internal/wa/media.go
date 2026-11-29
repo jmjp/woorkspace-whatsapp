@@ -7,9 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"image"
+	_ "image/gif" // decodificador de thumbnail
 	"image/jpeg"
-	_ "image/gif"  // decodificador de thumbnail
-	_ "image/png"  // decodificador de thumbnail
+	_ "image/png" // decodificador de thumbnail
 	"io"
 	"mime"
 	"net"

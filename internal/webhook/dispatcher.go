@@ -30,12 +30,13 @@ type Event struct {
 
 // Dispatcher enfileira e entrega eventos.
 type Dispatcher struct {
-	store  *store.Store
-	url    string
-	secret string
-	client *http.Client
-	log    *slog.Logger
-	now    func() time.Time
+	store   *store.Store
+	url     string
+	secret  string
+	headers map[string]string
+	client  *http.Client
+	log     *slog.Logger
+	now     func() time.Time
 }
 
 // Options configura o dispatcher.
@@ -43,8 +44,11 @@ type Options struct {
 	Store  *store.Store
 	URL    string
 	Secret string
-	Log    *slog.Logger
-	Client *http.Client
+	// Headers são enviados em toda entrega (ex.: X-Woo-Key do receptor do
+	// woorkspace). Headers internos de assinatura não podem ser sobrescritos.
+	Headers map[string]string
+	Log     *slog.Logger
+	Client  *http.Client
 }
 
 // New cria o dispatcher. URL/Secret vazios desligam a entrega (o gateway
@@ -59,12 +63,13 @@ func New(opts Options) *Dispatcher {
 		log = slog.Default()
 	}
 	return &Dispatcher{
-		store:  opts.Store,
-		url:    strings.TrimSpace(opts.URL),
-		secret: opts.Secret,
-		client: client,
-		log:    log,
-		now:    time.Now,
+		store:   opts.Store,
+		url:     strings.TrimSpace(opts.URL),
+		secret:  opts.Secret,
+		headers: opts.Headers,
+		client:  client,
+		log:     log,
+		now:     time.Now,
 	}
 }
 
@@ -170,6 +175,9 @@ func (d *Dispatcher) deliver(ctx context.Context, item store.OutboxItem) error {
 	req.Header.Set("X-Woo-Delivery", deliveryID(item.Payload))
 	req.Header.Set("X-Woo-Timestamp", timestamp)
 	req.Header.Set("X-Woo-Signature", "sha256="+Sign(d.secret, timestamp, item.Payload))
+	for name, value := range d.headers {
+		req.Header.Set(name, value)
+	}
 
 	response, err := d.client.Do(req)
 	if err != nil {

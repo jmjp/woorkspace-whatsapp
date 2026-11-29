@@ -438,8 +438,8 @@ func (s *Store) KVSet(ctx context.Context, key, value string) error {
 func (s *Store) Counts(ctx context.Context) (map[string]int64, error) {
 	out := map[string]int64{}
 	for name, query := range map[string]string{
-		"inbound":  `SELECT COUNT(*) FROM app_message WHERE direction = 'in'`,
-		"outbound": `SELECT COUNT(*) FROM app_message WHERE direction = 'out'`,
+		"inbound":          `SELECT COUNT(*) FROM app_message WHERE direction = 'in'`,
+		"outbound":         `SELECT COUNT(*) FROM app_message WHERE direction = 'out'`,
 		"webhooks_pending": `SELECT COUNT(*) FROM app_webhook_outbox WHERE delivered_at IS NULL`,
 	} {
 		var count int64

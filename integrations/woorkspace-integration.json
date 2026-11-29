@@ -72,7 +72,8 @@
         "type": "object"
       },
       "path": "/api/v1/contacts/check",
-      "timeout_ms": 8000
+      "timeout_ms": 10000,
+      "rate_limit_per_min": 60
     },
     {
       "id": "list_inbox",
@@ -161,7 +162,8 @@
         "type": "object"
       },
       "path": "/api/v1/inbox",
-      "timeout_ms": 8000
+      "timeout_ms": 10000,
+      "rate_limit_per_min": 120
     },
     {
       "id": "send_bulk",
@@ -248,7 +250,8 @@
         "type": "object"
       },
       "path": "/api/v1/messages/bulk",
-      "timeout_ms": 8000
+      "timeout_ms": 15000,
+      "rate_limit_per_min": 6
     },
     {
       "id": "send_link",
@@ -320,7 +323,8 @@
         "type": "object"
       },
       "path": "/api/v1/messages/link",
-      "timeout_ms": 8000
+      "timeout_ms": 10000,
+      "rate_limit_per_min": 60
     },
     {
       "id": "send_media",
@@ -415,7 +419,8 @@
         "type": "object"
       },
       "path": "/api/v1/messages/media",
-      "timeout_ms": 8000
+      "timeout_ms": 15000,
+      "rate_limit_per_min": 20
     },
     {
       "id": "send_text",
@@ -479,7 +484,8 @@
         "type": "object"
       },
       "path": "/api/v1/messages/text",
-      "timeout_ms": 8000
+      "timeout_ms": 10000,
+      "rate_limit_per_min": 60
     },
     {
       "id": "get_message",
@@ -561,7 +567,8 @@
         "type": "object"
       },
       "path": "/api/v1/messages/{id}",
-      "timeout_ms": 8000
+      "timeout_ms": 8000,
+      "rate_limit_per_min": 120
     },
     {
       "id": "get_pairing",
@@ -614,7 +621,8 @@
         "type": "object"
       },
       "path": "/api/v1/pairing",
-      "timeout_ms": 8000
+      "timeout_ms": 8000,
+      "rate_limit_per_min": 10
     },
     {
       "id": "start_pairing",
@@ -643,7 +651,8 @@
         "type": "object"
       },
       "path": "/api/v1/pairing/start",
-      "timeout_ms": 8000
+      "timeout_ms": 8000,
+      "rate_limit_per_min": 3
     },
     {
       "id": "get_status",
@@ -727,7 +736,8 @@
         "type": "object"
       },
       "path": "/api/v1/status",
-      "timeout_ms": 8000
+      "timeout_ms": 8000,
+      "rate_limit_per_min": 30
     },
     {
       "id": "test_webhook",
@@ -756,7 +766,8 @@
         "type": "object"
       },
       "path": "/api/v1/webhooks/test",
-      "timeout_ms": 8000
+      "timeout_ms": 8000,
+      "rate_limit_per_min": 5
     }
   ],
   "slug": "woorkspace-whatsapp-whatsmeow",

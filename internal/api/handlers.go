@@ -91,11 +91,11 @@ func (s *Server) pairByPhone(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeData(w, http.StatusOK, map[string]any{
-		"phone":    body.Phone,
-		"code":     code,
-		"expires":  "o código expira em poucos minutos",
-		"how_to":   "No celular: WhatsApp > Dispositivos conectados > Conectar com número de telefone",
-		"warning":  "o código substitui o QR; escaneie ou use o código, não os dois",
+		"phone":   body.Phone,
+		"code":    code,
+		"expires": "o código expira em poucos minutos",
+		"how_to":  "No celular: WhatsApp > Dispositivos conectados > Conectar com número de telefone",
+		"warning": "o código substitui o QR; escaneie ou use o código, não os dois",
 	})
 }
 
@@ -330,9 +330,9 @@ func (s *Server) inbox(w http.ResponseWriter, r *http.Request) {
 		next = messages[len(messages)-1].WATimestamp
 	}
 	writeData(w, http.StatusOK, map[string]any{
-		"messages": messages,
-		"count":    len(messages),
-		"since":    since,
+		"messages":   messages,
+		"count":      len(messages),
+		"since":      since,
 		"next_since": next,
 	})
 }

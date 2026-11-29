@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strconv"
 	"strings"
 	"time"
@@ -41,6 +42,9 @@ type Config struct {
 	// woorkspace (módulo de webhooks de entrada).
 	WebhookURL    string
 	WebhookSecret string
+	// WebhookHeaders são cabeçalhos extras enviados em cada entrega. É assim
+	// que o gateway apresenta a chave X-Woo-Key do receptor do woorkspace.
+	WebhookHeaders map[string]string
 
 	// Limites de payload/uso.
 	MaxMediaBytes int64
@@ -86,6 +90,12 @@ func Load() (Config, error) {
 		return Config{}, err
 	}
 	cfg.APIKeys = keys
+
+	headers, err := parseHeaders(env("GATEWAY_WEBHOOK_HEADERS", ""))
+	if err != nil {
+		return Config{}, err
+	}
+	cfg.WebhookHeaders = headers
 
 	if cfg.PublicBaseURL != "" {
 		parsed, err := url.Parse(cfg.PublicBaseURL)
@@ -143,6 +153,50 @@ func mask(key string) string {
 		return "****"
 	}
 	return key[:2] + "****" + key[len(key)-2:]
+}
+
+// headerNameRe segue a gramática de token do RFC 7230.
+var headerNameRe = regexp.MustCompile(`^[A-Za-z0-9!#$%&'*+.^_` + "`" + `|~-]{1,64}$`)
+
+// forbiddenWebhookHeaders não podem ser sobrescritos: mudariam a assinatura, o
+// enquadramento ou o roteamento da entrega.
+var forbiddenWebhookHeaders = map[string]struct{}{
+	"host": {}, "content-length": {}, "connection": {}, "transfer-encoding": {},
+	"content-type": {}, "user-agent": {}, "x-woo-signature": {}, "x-woo-timestamp": {},
+	"x-woo-event": {}, "x-woo-delivery": {},
+}
+
+// parseHeaders aceita "Nome=Valor" separados por vírgula ou quebra de linha.
+// É o mecanismo para enviar a chave X-Woo-Key exigida pelo receptor de webhooks
+// de entrada do woorkspace.
+func parseHeaders(raw string) (map[string]string, error) {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil, nil
+	}
+	out := make(map[string]string)
+	for _, entry := range strings.FieldsFunc(raw, func(r rune) bool {
+		return r == ',' || r == '\n' || r == '\r'
+	}) {
+		entry = strings.TrimSpace(entry)
+		if entry == "" {
+			continue
+		}
+		name, value, found := strings.Cut(entry, "=")
+		name = strings.TrimSpace(name)
+		value = strings.TrimSpace(value)
+		if !found || name == "" || value == "" {
+			return nil, fmt.Errorf("config: GATEWAY_WEBHOOK_HEADERS inválido em %q (use Nome=Valor)", entry)
+		}
+		if !headerNameRe.MatchString(name) {
+			return nil, fmt.Errorf("config: nome de header inválido em GATEWAY_WEBHOOK_HEADERS: %q", name)
+		}
+		if _, forbidden := forbiddenWebhookHeaders[strings.ToLower(name)]; forbidden {
+			return nil, fmt.Errorf("config: header %q não pode ser sobrescrito", name)
+		}
+		out[name] = value
+	}
+	return out, nil
 }
 
 func env(name, fallback string) string {

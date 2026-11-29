@@ -60,10 +60,11 @@ func run() error {
 	}()
 
 	dispatcher := webhook.New(webhook.Options{
-		Store:  gatewayStore,
-		URL:    cfg.WebhookURL,
-		Secret: cfg.WebhookSecret,
-		Log:    log,
+		Store:   gatewayStore,
+		URL:     cfg.WebhookURL,
+		Secret:  cfg.WebhookSecret,
+		Headers: cfg.WebhookHeaders,
+		Log:     log,
 	})
 
 	manager, err := wa.New(rootCtx, wa.Options{

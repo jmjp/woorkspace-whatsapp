@@ -19,6 +19,23 @@ DESCRIPTION = (
     "única vez em /ui e configure a API key como segredo da integração."
 )
 
+# Timeout do runner (o guard de egresso do woorkspace corta em 15 s) e limite de
+# chamadas por minuto por operação. O importador do OpenAPI não expressa isso no
+# documento (os timeouts ficam em 8 s), por isso o manifesto final ajusta aqui.
+OPERATION_POLICY = {
+    "send_text": {"timeout_ms": 10000, "rate_limit_per_min": 60},
+    "send_link": {"timeout_ms": 10000, "rate_limit_per_min": 60},
+    "send_media": {"timeout_ms": 15000, "rate_limit_per_min": 20},
+    "send_bulk": {"timeout_ms": 15000, "rate_limit_per_min": 6},
+    "check_number": {"timeout_ms": 10000, "rate_limit_per_min": 60},
+    "get_message": {"timeout_ms": 8000, "rate_limit_per_min": 120},
+    "list_inbox": {"timeout_ms": 10000, "rate_limit_per_min": 120},
+    "get_status": {"timeout_ms": 8000, "rate_limit_per_min": 30},
+    "get_pairing": {"timeout_ms": 8000, "rate_limit_per_min": 10},
+    "start_pairing": {"timeout_ms": 8000, "rate_limit_per_min": 3},
+    "test_webhook": {"timeout_ms": 8000, "rate_limit_per_min": 5},
+}
+
 
 def main() -> int:
     if len(sys.argv) != 3:
@@ -39,6 +56,12 @@ def main() -> int:
         secrets[0]["label"] = "API key do gateway (X-API-Key)"
         secrets[0]["required"] = True
     manifest["auth"]["secrets"] = secrets
+
+    for operation in manifest.get("operations", []):
+        policy = OPERATION_POLICY.get(operation.get("id"))
+        if not policy:
+            continue
+        operation.update(policy)
 
     with open(target, "w", encoding="utf-8") as handle:
         json.dump(manifest, handle, ensure_ascii=False, indent=2)

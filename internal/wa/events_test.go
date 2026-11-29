@@ -71,10 +71,10 @@ func TestDescribeMessageUnsupported(t *testing.T) {
 
 func TestNormalizeMIME(t *testing.T) {
 	cases := map[string]string{
-		"":                        "image/jpeg",
+		"":                         "image/jpeg",
 		"application/octet-stream": "image/jpeg",
-		"text/plain":              "image/jpeg",
-		"image/png":               "image/png",
+		"text/plain":               "image/jpeg",
+		"image/png":                "image/png",
 		"image/png; charset=utf-8": "image/png",
 	}
 	for input, want := range cases {
@@ -89,10 +89,10 @@ func TestNormalizeMIME(t *testing.T) {
 
 func TestSanitizeFilename(t *testing.T) {
 	cases := map[string]string{
-		`..\\etc\\passwd`: "passwd",
+		`..\\etc\\passwd`:    "passwd",
 		"/tmp/relatorio.pdf": "relatorio.pdf",
-		"":                    "",
-		".":                   "",
+		"":                   "",
+		".":                  "",
 	}
 	for input, want := range cases {
 		if got := sanitizeFilename(input); got != want {

@@ -134,9 +134,14 @@ def build_env(state: dict) -> str:
     ]
     webhook_url = os.environ.get("WOORKSPACE_WHATSAPP_WEBHOOK_URL") or state.get("webhook_url")
     webhook_secret = os.environ.get("WOORKSPACE_WHATSAPP_WEBHOOK_SECRET") or state.get("webhook_secret")
+    webhook_key = os.environ.get("WOORKSPACE_WHATSAPP_WEBHOOK_KEY") or state.get("webhook_key")
     if webhook_url and webhook_secret:
         lines.append(f"GATEWAY_WEBHOOK_URL={webhook_url}")
         lines.append(f"GATEWAY_WEBHOOK_SECRET={webhook_secret}")
+        # O receptor de webhooks de entrada do woorkspace autentica por X-Woo-Key
+        # (chave bruta devolvida uma única vez na criação do receiver).
+        if webhook_key:
+            lines.append(f"GATEWAY_WEBHOOK_HEADERS=X-Woo-Key={webhook_key}")
     return "\n".join(lines) + "\n"
 
 
@@ -239,7 +244,7 @@ def configure_env(client: Dokploy, application: dict, state: dict) -> None:
     client.mutate("application.saveEnvironment", {
         "applicationId": application["applicationId"],
         "env": build_env(state),
-        "buildArgs": "",
+        "buildArgs": f"VERSION={state.get('version', '1.0.0')}",
         "buildSecrets": "",
         "createEnvFile": True,
     })
@@ -250,14 +255,16 @@ def configure_mount(client: Dokploy, application: dict) -> None:
     mounts = application.get("mounts") or []
     for mount in mounts:
         if mount.get("mountPath") == "/data":
-            print("volume /data já configurado")
+            print("volume /data já configurado:", mount.get("volumeName"))
             return
-    print("criando volume persistente em /data")
+    volume_name = f"{application.get('appName') or APP_NAME}-data"
+    print("criando volume persistente em /data:", volume_name)
     client.mutate("mounts.create", {
         "type": "volume",
         "mountPath": "/data",
         "serviceId": app_id,
-        "volumeName": f"{application.get('appName') or APP_NAME}-data",
+        "serviceType": "application",
+        "volumeName": volume_name,
     })
 
 
@@ -345,6 +352,7 @@ def main() -> int:
     state = load_state()
     state["domain"] = DOMAIN
     state["git_url"] = GIT_URL
+    state.setdefault("version", "1.0.0")
 
     if args.command == "apply":
         state["api_key"] = ensure_api_key(state)
@@ -384,7 +392,7 @@ def main() -> int:
         return 0
 
     if args.command == "state":
-        safe = {k: v for k, v in state.items() if k != "webhook_secret"}
+        safe = {k: v for k, v in state.items() if k not in ("webhook_secret", "webhook_key")}
         print(json.dumps(safe, ensure_ascii=False, indent=2))
         return 0
 

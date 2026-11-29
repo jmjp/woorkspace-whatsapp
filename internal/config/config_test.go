@@ -68,6 +68,31 @@ func TestWebhookNeedsSecret(t *testing.T) {
 	}
 }
 
+func TestWebhookHeaders(t *testing.T) {
+	t.Setenv("GATEWAY_API_KEYS", "chave-de-teste-1234567890")
+	t.Setenv("GATEWAY_WEBHOOK_URL", "https://api.woorkspace.com.br/hooks/abc")
+	t.Setenv("GATEWAY_WEBHOOK_SECRET", "segredo")
+	t.Setenv("GATEWAY_WEBHOOK_HEADERS", "X-Woo-Key=whk_abc123,X-App=woorkspace")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("erro inesperado: %v", err)
+	}
+	if cfg.WebhookHeaders["X-Woo-Key"] != "whk_abc123" || cfg.WebhookHeaders["X-App"] != "woorkspace" {
+		t.Fatalf("headers inesperados: %v", cfg.WebhookHeaders)
+	}
+
+	// Não pode sobrescrever o header que carrega a assinatura.
+	t.Setenv("GATEWAY_WEBHOOK_HEADERS", "X-Woo-Signature=forjado")
+	if _, err := Load(); err == nil {
+		t.Fatal("esperava erro ao sobrescrever X-Woo-Signature")
+	}
+	t.Setenv("GATEWAY_WEBHOOK_HEADERS", "header-sem-valor")
+	if _, err := Load(); err == nil {
+		t.Fatal("esperava erro para entrada sem Nome=Valor")
+	}
+}
+
 func TestDurationAndBoolParsing(t *testing.T) {
 	t.Setenv("GATEWAY_API_KEYS", "chave-de-teste-1234567890")
 	t.Setenv("GATEWAY_SEND_TIMEOUT", "7s")

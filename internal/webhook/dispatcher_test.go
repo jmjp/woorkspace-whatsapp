@@ -92,6 +92,36 @@ func TestDeliverSignsAndSucceeds(t *testing.T) {
 	}
 }
 
+func TestDeliverSendsExtraHeaders(t *testing.T) {
+	var captured http.Header
+	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		captured = r.Header.Clone()
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer receiver.Close()
+
+	dispatcher := New(Options{
+		Store:   newTestStore(t),
+		URL:     receiver.URL,
+		Secret:  "segredo",
+		Headers: map[string]string{"X-Woo-Key": "whk_receiver_key"},
+	})
+	if err := dispatcher.deliver(context.Background(),
+		store.OutboxItem{ID: 1, Event: "message.received", Payload: []byte(`{}`)}); err != nil {
+		t.Fatal(err)
+	}
+	// O receptor do woorkspace autentica por X-Woo-Key; a assinatura continua.
+	if got := captured.Get("X-Woo-Key"); got != "whk_receiver_key" {
+		t.Fatalf("X-Woo-Key = %q", got)
+	}
+	if !strings.HasPrefix(captured.Get("X-Woo-Signature"), "sha256=") {
+		t.Fatalf("assinatura ausente: %q", captured.Get("X-Woo-Signature"))
+	}
+	if captured.Get("X-Woo-Delivery") == "" {
+		t.Fatal("X-Woo-Delivery ausente")
+	}
+}
+
 func TestDeliverFailsOnNon2xx(t *testing.T) {
 	receiver := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusInternalServerError)

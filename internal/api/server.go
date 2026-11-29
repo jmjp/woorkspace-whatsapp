@@ -31,13 +31,13 @@ type WhatsApp interface {
 
 // Options reúne as dependências do servidor HTTP.
 type Options struct {
-	Config      config.Config
-	WhatsApp    WhatsApp
-	Store       *store.Store
-	Webhook     *webhook.Dispatcher
-	OpenAPI     []byte
-	Log         *slog.Logger
-	StartedAt   time.Time
+	Config    config.Config
+	WhatsApp  WhatsApp
+	Store     *store.Store
+	Webhook   *webhook.Dispatcher
+	OpenAPI   []byte
+	Log       *slog.Logger
+	StartedAt time.Time
 	// Version é exposta em /api/v1/status.
 	Version string
 }

@@ -51,7 +51,7 @@ compose-up:
 # ser aceitos (ex.: operação nova sem schema).
 integration-verify:
 	mkdir -p "$(WOORKSPACE)/tools/openapi-check"
-	cp ops/woorkspace-lint/main.go "$(WOORKSPACE)/tools/openapi-check/main.go"
+	cp ops/woorkspace-lint/main.go.txt "$(WOORKSPACE)/tools/openapi-check/main.go"
 	cd "$(WOORKSPACE)" && go run ./tools/openapi-check \
 		-doc ../../woorkspace-whatsapp/internal/api/openapi.yaml \
 		-out /tmp/woorkspace-whatsapp-manifest.json \

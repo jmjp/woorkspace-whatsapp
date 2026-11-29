@@ -82,14 +82,14 @@ func describeMessage(raw *waE2E.Message) (content, error) {
 	if image := msg.GetImageMessage(); image != nil {
 		return content{
 			Type: "image", Text: image.GetCaption(), MIMEType: image.GetMimetype(),
-			Size: int64(image.GetFileLength()),
+			Size:      int64(image.GetFileLength()),
 			ReplyToID: replyID(image.GetContextInfo()),
 		}, nil
 	}
 	if video := msg.GetVideoMessage(); video != nil {
 		return content{
 			Type: "video", Text: video.GetCaption(), MIMEType: video.GetMimetype(),
-			Size: int64(video.GetFileLength()),
+			Size:      int64(video.GetFileLength()),
 			ReplyToID: replyID(video.GetContextInfo()),
 		}, nil
 	}
