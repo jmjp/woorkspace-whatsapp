@@ -348,6 +348,13 @@
             "type": "string",
             "x-woo-in": "body"
           },
+          "content": {
+            "description": "Conteúdo do arquivo em texto/HTML (alternativa a `url` e\n`base64`), útil para automações que geram um resumo e enviam\ncomo documento. Máximo de 2 MiB.",
+            "maxLength": 2097152,
+            "title": "Conteúdo inline (texto/HTML)",
+            "type": "string",
+            "x-woo-in": "body"
+          },
           "filename": {
             "description": "Usado em documentos",
             "title": "Nome do arquivo",
@@ -366,6 +373,8 @@
             "x-woo-in": "body"
           },
           "type": {
+            "default": "document",
+            "description": "Default `document` (arquivo).",
             "enum": [
               "image",
               "video",
@@ -385,8 +394,7 @@
           }
         },
         "required": [
-          "to",
-          "type"
+          "to"
         ],
         "type": "object"
       },

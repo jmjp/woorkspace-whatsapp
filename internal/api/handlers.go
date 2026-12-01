@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"errors"
 	"net/http"
 	"strconv"
@@ -165,6 +166,7 @@ func (s *Server) sendMedia(w http.ResponseWriter, r *http.Request) {
 		URL         string `json:"url"`
 		ArtifactURL string `json:"artifact_url"`
 		Base64      string `json:"base64"`
+		Content     string `json:"content"`
 		MIMEType    string `json:"mimetype"`
 		Filename    string `json:"filename"`
 		Caption     string `json:"caption"`
@@ -174,14 +176,29 @@ func (s *Server) sendMedia(w http.ResponseWriter, r *http.Request) {
 		writeError(w, r, http.StatusBadRequest, CodeValidation, "corpo inválido: "+err.Error(), nil)
 		return
 	}
+	if strings.TrimSpace(body.Type) == "" {
+		// Default do contrato: conteúdo/arquivo é documento.
+		body.Type = "document"
+	}
 	// `artifact_url` é o campo que a ação deliver_artifact do woorkspace injeta
 	// por padrão; ele é um alias de `url` para o mesmo download de mídia.
 	urlValue := strings.TrimSpace(body.URL)
 	if urlValue == "" {
 		urlValue = strings.TrimSpace(body.ArtifactURL)
 	}
+	base64Value := strings.TrimSpace(body.Base64)
+	// `content` é conteúdo inline (texto/HTML) enviado como arquivo pequeno,
+	// útil para automações que geram resumo/relatório e anexam como documento.
+	if urlValue == "" && base64Value == "" && strings.TrimSpace(body.Content) != "" {
+		if len(body.Content) > 2<<20 {
+			writeError(w, r, http.StatusRequestEntityTooLarge, CodePayloadTooLarge,
+				"content excede o limite de 2 MiB; use url para arquivos maiores", nil)
+			return
+		}
+		base64Value = base64.StdEncoding.EncodeToString([]byte(body.Content))
+	}
 	input := wa.MediaInput{
-		Type: body.Type, URL: urlValue, Base64: body.Base64,
+		Type: body.Type, URL: urlValue, Base64: base64Value,
 		MIMEType: body.MIMEType, Filename: body.Filename, Caption: body.Caption,
 	}
 	result, err := s.wa.SendMedia(r.Context(), body.To, input)

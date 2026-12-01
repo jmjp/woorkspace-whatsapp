@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -258,6 +259,34 @@ func TestSendMediaArtifactURL(t *testing.T) {
 	}
 	if fake.media[0].Filename != "relatorio.html" {
 		t.Fatalf("filename = %q", fake.media[0].Filename)
+	}
+}
+
+func TestSendMediaInlineContent(t *testing.T) {
+	srv, fake, _ := newTestServer(t)
+	// Formato usado por automação que gera um resumo e envia como documento:
+	// `content` inline, sem `type` (o default do contrato é document).
+	status, payload := doJSON(t, http.MethodPost, srv.URL+"/api/v1/messages/media", "test-key-1234567890",
+		`{"to":"5511999998888","content":"<h1>Resumo diário</h1>","filename":"resumo-diario.html","mimetype":"text/html","caption":"Resumo diário"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, payload)
+	}
+	if len(fake.media) != 1 {
+		t.Fatalf("esperava 1 mídia, veio %d", len(fake.media))
+	}
+	media := fake.media[0]
+	if media.Type != "document" {
+		t.Fatalf("tipo default = %q, quer document", media.Type)
+	}
+	if media.Filename != "resumo-diario.html" || media.MIMEType != "text/html" {
+		t.Fatalf("metadados inesperados: %+v", media)
+	}
+	decoded, err := base64.StdEncoding.DecodeString(media.Base64)
+	if err != nil {
+		t.Fatalf("base64 inválido: %v", err)
+	}
+	if string(decoded) != "<h1>Resumo diário</h1>" {
+		t.Fatalf("conteúdo = %q", string(decoded))
 	}
 }
 

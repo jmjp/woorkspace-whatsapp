@@ -161,7 +161,7 @@ paths:
           application/json:
             schema:
               type: object
-              required: [to, type]
+              required: [to]
               properties:
                 to:
                   type: string
@@ -171,7 +171,9 @@ paths:
                   type: string
                   title: Tipo
                   enum: [image, video, audio, voice, document]
-                  example: image
+                  default: document
+                  description: Default `document` (arquivo).
+                  example: document
                 url:
                   type: string
                   title: URL pública da mídia
@@ -187,6 +189,14 @@ paths:
                   type: string
                   title: Conteúdo em base64
                   description: Alternativa à URL; máximo de 3 MiB de base64
+                content:
+                  type: string
+                  title: Conteúdo inline (texto/HTML)
+                  description: |
+                    Conteúdo do arquivo em texto/HTML (alternativa a `url` e
+                    `base64`), útil para automações que geram um resumo e enviam
+                    como documento. Máximo de 2 MiB.
+                  maxLength: 2097152
                 mimetype:
                   type: string
                   title: MIME type
