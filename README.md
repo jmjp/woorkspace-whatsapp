@@ -484,10 +484,10 @@ z_get_message, z_get_pairing, z_start_pairing, z_get_status, z_test_webhook
 As rotas HTTP e os labels **não mudaram** — apenas os `operationId`/IDs da integração. As 6
 primeiras são exatamente o conjunto que o Copilot precisa ver, inclusive envio de arquivo
 (`send_media`, que aceita `artifact_url` como alias de `url`, `content` inline de até 2 MiB e tem
-`type` opcional com default `document`). Quando o contrato mudar, use **Sincronizar OpenAPI** na
+`type` opcional com default `document`). Quando o contrato mudar, use **Atualizar contrato** na
 integração existente — não é preciso criar outra nem mudar o `integration_id`; depois inicie uma
 **nova conversa** com o Copilot. Detalhes:
-[INTEGRAÇÃO › Sincronizar o contrato](docs/INTEGRACAO-WOORKSPACE.md#sincronizar-o-contrato-openapi-na-integração-existente).
+[INTEGRAÇÃO › Atualizar o contrato](docs/INTEGRACAO-WOORKSPACE.md#atualizar-o-contrato-da-integração-existente).
 
 Fluxo resumido: criar integração → importar OpenAPI (URL ou JSON do manifesto) → conferir as 11
 operações → configurar o segredo `WHATSAPP_API_KEY` com a API key do gateway → testar → usar a

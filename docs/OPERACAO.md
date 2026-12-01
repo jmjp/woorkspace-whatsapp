@@ -616,10 +616,10 @@ ignorados (`info.Chat.Server == BroadcastServer`). Mensagens enviadas pelo próp
 - O desligamento é gracioso (até 10 s para o HTTP terminar); envios em andamento podem falhar.
 - A fila de webhooks é persistida e continua depois do restart; o rate limit em memória zera.
 - Mudanças de configuração exigem restart/redeploy (não há hot reload).
-- Alterações de OpenAPI/manifesto exigem **Sincronizar OpenAPI** na integração do woorkspace (veja
-  [INTEGRAÇÃO › Sincronizar o contrato](INTEGRACAO-WOORKSPACE.md#sincronizar-o-contrato-openapi-na-integração-existente)).
+- Alterações de OpenAPI/manifesto exigem **Atualizar contrato** na integração do woorkspace (veja
+  [INTEGRAÇÃO › Atualizar o contrato](INTEGRACAO-WOORKSPACE.md#atualizar-o-contrato-da-integração-existente)).
 - Mudanças de domínio exigem atualizar OpenAPI + manifesto + `GATEWAY_PUBLIC_BASE_URL` e
-  **sincronizar o OpenAPI** na integração
+  **atualizar o contrato** na integração
   ([DEPLOY › Mudança de domínio](DEPLOY.md#mudança-de-domínio)).
 
 ---

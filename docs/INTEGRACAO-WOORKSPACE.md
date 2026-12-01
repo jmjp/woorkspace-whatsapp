@@ -61,7 +61,7 @@ z_get_message, z_get_pairing, z_start_pairing, z_get_status, z_test_webhook
 
 As **rotas HTTP não mudaram**; mudaram apenas os `operationId` do OpenAPI e os IDs da integração.
 As 6 primeiras são o conjunto útil para automação — inclusive envio de arquivo (`send_media`).
-Ao sincronizar o contrato, inicie uma **nova conversa** com o Copilot para ele montar o brief novo.
+Ao atualizar o contrato, inicie uma **nova conversa** com o Copilot para ele montar o brief novo.
 
 O manifesto define `timeout_ms` e `rate_limit_per_min` por operação (o runner do woorkspace
 aplica esses limites; eles são independentes do rate limit global do gateway):
@@ -109,7 +109,7 @@ Há dois caminhos; ambos criam a mesma integração.
    oferecer campo de **URL base** na importação, ele pode ser usado para sobrescrever o domínio
    sem recompilar o gateway.
 6. Importações por URL passam a gravar `source_url` na integração — é o que permite o botão
-   **Sincronizar OpenAPI** funcionar em 1 clique depois.
+   **Atualizar contrato** funcionar em 1 clique depois.
 
 > O servidor do woorkspace precisa conseguir **baixar** essa URL. Se o gateway estiver protegido
 > por firewall/allowlist, libere a saída do woorkspace ou importe o arquivo/JSON (opção B).
@@ -136,41 +136,59 @@ O manifesto tem esta identidade:
 }
 ```
 
-### Sincronizar o contrato (OpenAPI) na integração existente
+### Atualizar o contrato da integração existente
 
-O woorkspace tem **sincronização de OpenAPI in-place**: atualize a integração existente sem criar
-outra e sem mudar o `integration_id` usado nas automações.
+O botão/modal chama-se **“Atualizar contrato”** e adapta o fluxo conforme a origem da integração.
+Não é preciso criar outra integração nem mudar o `integration_id` usado nas automações.
 
-1. Abra **Integrações → WhatsApp**. Na tela de detalhe da integração, clique em **“Sincronizar
-   OpenAPI”**.
-2. Se a integração já tem `source_url` salva, aparece uma confirmação e a sincronização é 1 clique.
-   Se não tem (integrações importadas antes desta versão), o modal pede a **URL do documento
-   OpenAPI (https)** — ex.: `https://whatsapp.13.140.236.19.sslip.io/openapi.yaml` — e,
-   opcionalmente, a **URL base** (`base_url`).
-3. Confirme. A lista/ordem das 11 operações deve ser atualizada na hora.
-4. Inicie uma **nova conversa** com o Copilot: o brief é montado por turno e uma conversa antiga
-   pode manter a informação velha.
+#### Integração com `source_url` (importada por URL)
 
-A sincronização mantém o **mesmo id**, **slug/nome**, **auth e nomes dos segredos**
+1. Abra **Integrações → WhatsApp**. Na tela de detalhe da integração, clique em **“Atualizar
+   contrato”**.
+2. Aparece a confirmação: **“Atualizar as operações com o OpenAPI de `<source_url>`? Segredos e
+   políticas por operação são preservados.”**
+3. Confirme. A atualização é **1 clique**, sem pedir URL novamente.
+
+Por baixo, o frontend chama `POST /api/v1/workspaces/{workspaceID}/integrations/{integrationID}/sync-openapi`
+com body `{}`. O merge seguro mantém o **mesmo id**, **slug/nome**, **auth e nomes dos segredos**
 (`WHATSAPP_API_KEY` continua válido), **variáveis** e as **políticas por operação**
-(`timeout_ms`/`rate_limit_per_min`). Ela atualiza `operations`, `base_url`, `version` e
-`description` a partir do documento; operações removidas do OpenAPI saem da integração e
-operações novas entram. A URL usada fica registrada em `source_url` (aparece no DTO de detalhe da
-integração) e, a partir daí, o botão funciona direto.
+(`timeout_ms`/`rate_limit_per_min`); atualiza `operations`, `base_url`, `version` e `description`.
+Operações que sumiram do OpenAPI são removidas; operações novas entram. A URL usada fica em
+`source_url` (no DTO de detalhe da integração).
+
+#### Integração sem `source_url` (criada a partir de JSON/manifesto)
+
+O modal abre um **seletor de arquivo** (`.json`, `.yaml`, `.yml`) e detecta o conteúdo:
+
+- **OpenAPI** (JSON com `openapi`/`swagger`, ou YAML com `openapi:`) → o frontend envia
+  `POST .../sync-openapi` com `{ "document": "<texto>" }`. O mesmo merge seguro é aplicado
+  (mantém id, slug/nome, auth/segredos, variáveis e `timeout_ms`/`rate_limit_per_min`) e
+  **YAML é suportado/convertido**.
+- **Manifesto `integration/v1` em JSON** (objeto com array `operations`) → o frontend chama
+  `PUT /api/v1/workspaces/{workspaceID}/integrations/{integrationID}` com o **manifesto completo**.
+  É uma substituição **in-place**: mantém o mesmo id e os segredos declarados.
+- **JSON inválido ou sem `operations`** → erro no modal, **sem chamada à API**.
+
+O modal exibe o hint: **“Integrações importadas por URL sincronizam sozinhas; as criadas com
+JSON/manifesto pedem o arquivo novo.”**
+
+Depois de atualizar, inicie uma **nova conversa** com o Copilot (o brief é montado por turno) e
+confira os inputs da operação.
 
 #### Alternativa: pedir ao Copilot
 
-O Copilot tem a tool **`integration.sync_openapi`**:
+A tool **`integration.sync_openapi`** continua disponível para OpenAPI:
 
 - `integration_id` — obrigatório;
 - `url` — opcional (OpenAPI https);
 - `base_url` — opcional;
-- `document` — opcional (documento inline, quando aplicável).
+- `document` — opcional (documento inline).
 
 Exemplo de frase: **“sincronize a integração WhatsApp do OpenAPI”**. Sem `url`, ele usa o
-`source_url` salvo.
+`source_url` salvo. Para substituir um manifesto `integration/v1` completo, use o fluxo de
+arquivo/`PUT` acima.
 
-#### Alternativa via API (referência)
+#### Endpoints (referência)
 
 ```http
 POST /api/v1/workspaces/{workspaceID}/integrations/{integrationID}/sync-openapi
@@ -179,17 +197,26 @@ Content-Type: application/json
 {}
 ```
 
-Ou informe a origem:
+Ou, para OpenAPI sem `source_url`, envie o documento inline:
 
 ```json
-{ "url": "https://whatsapp.13.140.236.19.sslip.io/openapi.yaml", "base_url": "https://whatsapp.13.140.236.19.sslip.io" }
+{ "document": "openapi: 3.0.3\ninfo: ..." }
 ```
 
-A resposta é `{ "data": { "integration": {...}, "warnings": [...] } }`; erros seguem
-`application/problem+json`. `base_url` é opcional.
+Para manifesto `integration/v1`, o corpo do `PUT` é o manifesto completo:
+
+```http
+PUT /api/v1/workspaces/{workspaceID}/integrations/{integrationID}
+Content-Type: application/json
+
+{ "abi": "integration/v1", "operations": [ ... ], ... }
+```
+
+A resposta do `sync-openapi` é `{ "data": { "integration": {...}, "warnings": [...] } }`; erros
+seguem `application/problem+json`. `base_url` também é aceito como opcional no merge.
 
 > Reimportar o manifesto manualmente ou criar uma integração nova **continua possível**, mas não é
-> necessário: a sincronização preserva a integração existente e o `integration_id`. Se preferir o
+> necessário: a atualização preserva a integração existente e o `integration_id`. Se preferir o
 > caminho manual, use o JSON atualizado de
 > [`integrations/woorkspace-integration.json`](../integrations/woorkspace-integration.json).
 
@@ -207,9 +234,9 @@ Depois de importar:
 - o Copilot/brief lista no máximo 6: as 6 primeiras da ordem acima; para ver todas, use
   `integration.list` ou o editor de automação.
 
-Se alguma operação faltar, o contrato salvo está fora de sincronia: use **Sincronizar OpenAPI**
+Se alguma operação faltar, o contrato salvo está fora de sincronia: use **Atualizar contrato**
 (ou peça ao Copilot); se o problema for no documento gerado pelo gateway, rode
-`make integration-verify` e sincronize de novo.
+`make integration-verify` e atualize de novo.
 
 ---
 
@@ -865,9 +892,9 @@ python ops/build_integration_manifest.py \
 make integration-verify   # valida o resultado final
 ```
 
-Depois de alterar o manifesto/OpenAPI, **sincronize o contrato na integração** (veja
-[Sincronizar o contrato](#sincronizar-o-contrato-openapi-na-integração-existente)), confira o
-segredo `WHATSAPP_API_KEY`/`base_url` e inicie uma **nova conversa** com o Copilot.
+Depois de alterar o manifesto/OpenAPI, **atualize o contrato na integração** (veja
+[Atualizar o contrato](#atualizar-o-contrato-da-integração-existente)), confira o segredo
+`WHATSAPP_API_KEY`/`base_url` e inicie uma **nova conversa** com o Copilot.
 
 ---
 
@@ -876,12 +903,14 @@ segredo `WHATSAPP_API_KEY`/`base_url` e inicie uma **nova conversa** com o Copil
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
 | Importação por URL falha | Woorkspace não alcança o gateway, TLS inválido ou URL errada | Teste `curl https://<host>/openapi.yaml` de fora; confira o certificado; importe o JSON do manifesto como alternativa |
-| Operações faltando/apenas algumas | Contrato salvo antigo | Clique em **Sincronizar OpenAPI** (ou peça ao Copilot); confira se o domínio em `servers[0].url`/`source_url` é o correto |
-| Copilot/integração não vê uma operação nova (ex.: `send_media`) | Brief truncado, conversa antiga ou contrato não sincronizado | Clique em **Sincronizar OpenAPI** (ou peça ao Copilot `integration.sync_openapi`) e abra uma **nova conversa**; o `source_url` aparece no DTO de detalhe da integração; para ver todas, use `integration.list`/editor de automação |
+| Operações faltando/apenas algumas | Contrato salvo antigo | Clique em **Atualizar contrato** (ou peça ao Copilot); confira se o domínio em `servers[0].url`/`source_url` é o correto |
+| **Atualizar contrato** pediu arquivo | Integração criada a partir de JSON/manifesto (sem `source_url`) | Envie o arquivo novo (`.json`, `.yaml` ou `.yml`): OpenAPI ou manifesto `integration/v1`. Se quiser o modo automático, importe uma integração por URL para gravar `source_url` |
+| **Atualizar contrato** atualizou sozinho | Integração importada por URL (tem `source_url` salvo) | Confirme a atualização e abra uma **nova conversa**; o `source_url` aparece no DTO de detalhe da integração |
+| Copilot/integração não vê uma operação nova (ex.: `send_media`) | Brief truncado, conversa antiga ou contrato não atualizado | Clique em **Atualizar contrato** (ou peça ao Copilot `integration.sync_openapi`) e abra uma **nova conversa**; confira os inputs da operação; para ver todas, use `integration.list`/editor de automação |
 | `401 UNAUTHORIZED` no teste | Segredo ausente/nome errado/valor diferente | Confira o segredo `WHATSAPP_API_KEY`; compare com `GATEWAY_API_KEYS`; veja `request_id` nos logs |
 | `409 WHATSAPP_NOT_PAIRED` | Número não pareado | Abra `/ui`, escaneie o QR ou use `/api/v1/pairing/phone` |
 | `503 WHATSAPP_NOT_CONNECTED` | Sessão pareada, mas offline | Aguarde a reconexão automática; verifique `/api/v1/status` e logs; se persistir, pareie de novo |
-| `INPUT_INVALID: Entrada inválida` no teste da operação | Schema da integração antigo/incompatível: campo desconhecido (ex.: `content` antes desta versão), `type` inválido/ausente em versão antiga, ou `to` ausente | Clique em **Sincronizar OpenAPI** (ou peça ao Copilot) e confira os inputs permitidos: `to`, `type` (opcional, default `document`), `url`, `artifact_url`, `base64`, `content`, `mimetype`, `filename`, `caption`. Os inputs são **fechados**: qualquer typo/campo extra falha |
+| `INPUT_INVALID: Entrada inválida` no teste da operação | Schema da integração antigo/incompatível: campo desconhecido (ex.: `content` antes desta versão), `type` inválido/ausente em versão antiga, ou `to` ausente | Clique em **Atualizar contrato** (ou peça ao Copilot) e confira os inputs permitidos: `to`, `type` (opcional, default `document`), `url`, `artifact_url`, `base64`, `content`, `mimetype`, `filename`, `caption`. Os inputs são **fechados**: qualquer typo/campo extra falha |
 | `422 VALIDATION` | Campo desconhecido, telefone inválido, texto vazio, tipo de mídia inválido | Corrija o payload; o gateway rejeita campos não previstos no schema |
 | `429 RATE_LIMITED` | Limite local (240/min global e por chave) ou `rate_limit_per_min` do manifesto/runner | Respeite `Retry-After`; reduza volume; use `send_bulk` com intervalo |
 | `413 PAYLOAD_TOO_LARGE` | Mídia/base64/`content` acima do limite | Use arquivo ≤ 16 MiB, base64 ≤ 3 MiB e `content` ≤ 2 MiB; prefira `url` |
@@ -904,8 +933,8 @@ segredo `WHATSAPP_API_KEY`/`base_url` e inicie uma **nova conversa** com o Copil
 
 - [ ] Gateway online por HTTPS (`/healthz`, `/openapi.yaml` acessíveis).
 - [ ] Número pareado (`z_get_status` com `state: connected`).
-- [ ] Integração com **11 operações** (`z_*`, `artifact_url`, `content`), contrato sincronizado.
-- [ ] Nova conversa iniciada com o Copilot após sincronizar o contrato.
+- [ ] Integração com **11 operações** (`z_*`, `artifact_url`, `content`), contrato atualizado.
+- [ ] Nova conversa iniciada com o Copilot após atualizar o contrato.
 - [ ] Segredo `WHATSAPP_API_KEY` configurado e testado.
 - [ ] `send_text` de teste chegou ao celular.
 - [ ] Regra de resposta (`webhook_received`) com condição `$webhook.type` **eq**
