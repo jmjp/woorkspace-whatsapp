@@ -32,34 +32,53 @@ esse lint contra o repositório do woorkspace (veja
 
 | ID | Método e rota | Entrada | Retorno principal |
 | --- | --- | --- | --- |
-| `get_status` | `GET /api/v1/status` | — | `gateway`, `whatsapp`, `counters` |
-| `get_pairing` | `GET /api/v1/pairing` | — | `state`, `logged_in`, `phone`, `qr` |
-| `start_pairing` | `POST /api/v1/pairing/start` | — | `state` (HTTP `202`) |
-| `send_text` | `POST /api/v1/messages/text` | `to`, `text` | `id`, `to`, `chat_jid`, `phone`, `status`, `timestamp` |
-| `send_link` | `POST /api/v1/messages/link` | `to`, `url`, `title?`, `description?`, `text?` | `id`, `to`, `chat_jid`, `status`, `timestamp` |
-| `send_media` | `POST /api/v1/messages/media` | `to`, `type`, `url` ou `base64`, `mimetype?`, `filename?`, `caption?` | `id`, `to`, `chat_jid`, `type`, `status`, `timestamp` |
-| `send_bulk` | `POST /api/v1/messages/bulk` | `messages[]` (`to`, `text`), `interval_ms?` | `sent`, `failed`, `results[]` |
-| `get_message` | `GET /api/v1/messages/{id}` | `id` (path) | `message`, `receipts[]` |
 | `check_number` | `GET /api/v1/contacts/check` | `phone` (query) | `results[]` (`phone`, `jid`, `exists`, `verified_name`) |
 | `list_inbox` | `GET /api/v1/inbox` | `since?`, `limit?` | `messages[]`, `count`, `next_since` |
-| `test_webhook` | `POST /api/v1/webhooks/test` | — | `enqueued` (HTTP `202`) |
+| `send_bulk` | `POST /api/v1/messages/bulk` | `messages[]` (`to`, `text`), `interval_ms?` | `sent`, `failed`, `results[]` |
+| `send_link` | `POST /api/v1/messages/link` | `to`, `url`, `title?`, `description?`, `text?` | `id`, `to`, `chat_jid`, `status`, `timestamp` |
+| `send_media` | `POST /api/v1/messages/media` | `to`, `type`, `url`, `artifact_url`, `base64`, `mimetype?`, `filename?`, `caption?` | `id`, `to`, `chat_jid`, `type`, `status`, `timestamp` |
+| `send_text` | `POST /api/v1/messages/text` | `to`, `text` | `id`, `to`, `chat_jid`, `phone`, `status`, `timestamp` |
+| `z_get_message` | `GET /api/v1/messages/{id}` | `id` (path) | `message`, `receipts[]` |
+| `z_get_pairing` | `GET /api/v1/pairing` | — | `state`, `logged_in`, `phone`, `qr` |
+| `z_start_pairing` | `POST /api/v1/pairing/start` | — | `state` (HTTP `202`) |
+| `z_get_status` | `GET /api/v1/status` | — | `gateway`, `whatsapp`, `counters` |
+| `z_test_webhook` | `POST /api/v1/webhooks/test` | — | `enqueued` (HTTP `202`) |
+
+### Por que os IDs `z_*` (limite de 6 do brief)
+
+O Copilot do woorkspace recebe no **brief** no máximo **6 operações por integração**, ordenadas por
+`op_id`, e **não avisa quando trunca** (`briefOperationLimit` em
+`internal/modules/assistant/tools/brief.go` do woorkspace-backend). Com 11 operações, o
+`send_media` ficava de fora e o Copilot concluía que a integração “só envia texto”.
+
+Por isso as 5 operações **administrativas** ganharam o prefixo `z_` (labels iguais): elas ordenam
+depois das 6 de automação. A ordem que o brief vê é exatamente:
+
+```text
+check_number, list_inbox, send_bulk, send_link, send_media, send_text,
+z_get_message, z_get_pairing, z_start_pairing, z_get_status, z_test_webhook
+```
+
+As **rotas HTTP não mudaram**; mudaram apenas os `operationId` do OpenAPI e os IDs da integração.
+As 6 primeiras são o conjunto útil para automação — inclusive envio de arquivo (`send_media`).
+Ao reimportar o manifesto, inicie uma **nova conversa** com o Copilot para ele montar o brief novo.
 
 O manifesto define `timeout_ms` e `rate_limit_per_min` por operação (o runner do woorkspace
 aplica esses limites; eles são independentes do rate limit global do gateway):
 
 | Operação | `timeout_ms` | `rate_limit_per_min` |
 | --- | --- | --- |
-| `send_text` | 10000 | 60 |
-| `send_link` | 10000 | 60 |
-| `send_media` | 15000 | 20 |
-| `send_bulk` | 15000 | 6 |
 | `check_number` | 10000 | 60 |
 | `list_inbox` | 10000 | 120 |
-| `get_message` | 8000 | 120 |
-| `get_status` | 8000 | 30 |
-| `get_pairing` | 8000 | 10 |
-| `start_pairing` | 8000 | 3 |
-| `test_webhook` | 8000 | 5 |
+| `send_bulk` | 15000 | 6 |
+| `send_link` | 10000 | 60 |
+| `send_media` | 15000 | 20 |
+| `send_text` | 10000 | 60 |
+| `z_get_message` | 8000 | 120 |
+| `z_get_pairing` | 8000 | 10 |
+| `z_start_pairing` | 8000 | 3 |
+| `z_get_status` | 8000 | 30 |
+| `z_test_webhook` | 8000 | 5 |
 
 As rotas de **pareamento por código** (`/api/v1/pairing/phone`) e **logout**
 (`/api/v1/pairing/logout`) **não** estão no OpenAPI/manifesto de propósito: são ações
@@ -115,15 +134,35 @@ O manifesto tem esta identidade:
 }
 ```
 
+### Reimportar a integração (novo manifesto)
+
+O manifesto mudou (IDs `z_*` e `artifact_url`), então uma integração já existente precisa ser
+atualizada:
+
+1. Abra a integração no woorkspace e **substitua o manifesto** colando o conteúdo atual de
+   [`integrations/woorkspace-integration.json`](../integrations/woorkspace-integration.json)
+   (ou crie uma nova integração com esse JSON).
+2. O segredo **`WHATSAPP_API_KEY` continua o mesmo** — não é preciso recriá-lo (confira se ele
+   ainda está configurado).
+3. Salve e confira a lista/ordem das 11 operações.
+4. Inicie uma **nova conversa** com o Copilot: o brief é montado por turno e uma conversa antiga
+   pode manter a informação velha (sem `send_media`, IDs antigos).
+
+Se preferir reimportar pelo OpenAPI, use a URL `https://<host>/openapi.yaml` da versão nova — os
+`operationId` já vêm com `z_*` e `send_media` com `artifact_url`.
+
 ### Conferir as operações
 
 Depois de importar:
 
-- a lista deve ter **11 operações** (`get_status`, `get_pairing`, `start_pairing`, `send_text`,
-  `send_link`, `send_media`, `send_bulk`, `get_message`, `check_number`, `list_inbox`,
-  `test_webhook`);
+- a lista deve ter **11 operações**, na ordem `check_number`, `list_inbox`, `send_bulk`,
+  `send_link`, `send_media`, `send_text`, `z_get_message`, `z_get_pairing`, `z_start_pairing`,
+  `z_get_status`, `z_test_webhook`;
 - cada operação deve exibir os campos de entrada e o schema de saída (envelope `{ "data": ... }`);
-- nenhuma operação deve estar marcada como “não suportada”/com aviso de conversão.
+- `send_media` deve listar também `artifact_url` (alias de `url`, usado por `deliver_artifact`);
+- nenhuma operação deve estar marcada como “não suportada”/com aviso de conversão;
+- o Copilot/brief lista no máximo 6: as 6 primeiras da ordem acima; para ver todas, use
+  `integration.list` ou o editor de automação.
 
 Se alguma operação faltar, o OpenAPI/manifesto está fora de sincronia: rode
 `make integration-verify` e reimporte.
@@ -140,7 +179,7 @@ A autenticação da integração é `api_key` no header **`X-API-Key`**, com o s
    - **Valor**: uma das chaves de `GATEWAY_API_KEYS` do gateway;
    - **Obrigatório**: sim.
 2. Salve. O valor não deve aparecer em logs/telas depois de salvo.
-3. Faça uma chamada de teste (`get_status`); se retornar `401 UNAUTHORIZED`, o segredo está
+3. Faça uma chamada de teste (`z_get_status`); se retornar `401 UNAUTHORIZED`, o segredo está
    ausente, com nome errado ou com valor diferente do gateway.
 
 Para **rotacionar** a chave sem quebrar a automação:
@@ -159,7 +198,7 @@ Detalhes operacionais: [OPERAÇÃO › Rotação de segredos](OPERACAO.md#6-rota
 No woorkspace, cada operação tem um botão de **teste** que usa o segredo configurado e valida a
 resposta contra o schema `output`.
 
-### 1. `get_status` (sem entrada)
+### 1. `z_get_status` (sem entrada)
 
 Resposta esperada (exemplo):
 
@@ -217,7 +256,7 @@ Saída:
 { "data": { "id": "3EB0...", "to": "5511999998888@s.whatsapp.net", "chat_jid": "5511999998888@s.whatsapp.net", "phone": "5511999998888", "type": "text", "status": "sent", "timestamp": "2026-11-29T12:00:01Z" } }
 ```
 
-O `id` retornado pode ser consultado depois com `get_message` (status e recibos).
+O `id` retornado pode ser consultado depois com `z_get_message` (status e recibos).
 
 ### Como o runner trata erros
 
@@ -278,22 +317,116 @@ Recomendações:
 O WhatsApp renderiza a prévia do link no aparelho do destinatário. `title`/`description` são
 metadados opcionais; quando `text` é omitido, a própria URL é enviada como texto.
 
-### Boleto/documento em PDF (`send_media`)
+### Enviar arquivo e artefato
+
+`send_media` aceita **`url`** (URL pública do arquivo) ou **`artifact_url`**, que é o campo que a
+ação `deliver_artifact` do woorkspace injeta por padrão (URL pré-assinada do artefato, validade de
+**30 min**). `artifact_url` é um **alias de `url`**; use um dos dois, não os dois. Também é possível
+enviar `base64`.
+
+Inputs: `to`, `type` (obrigatórios), `url`, `artifact_url`, `base64`, `mimetype?`, `filename?`,
+`caption?`.
+
+#### A) Arquivo por URL (PDF, planilha, imagem)
+
+Na automação, use a ação **`call_operation`** apontando para a integração WhatsApp:
 
 ```json
 {
-  "to": "5511999998888",
-  "type": "document",
-  "url": "https://storage.woorkspace.com.br/boletos/123.pdf",
-  "filename": "boleto-123.pdf",
-  "caption": "Segue o boleto da fatura 123."
+  "action": "call_operation",
+  "integration_id": "<id da integração WhatsApp>",
+  "operation": "send_media",
+  "input": {
+    "to": "{{contato.telefone}}",
+    "type": "document",
+    "url": "https://storage.woorkspace.com.br/boletos/123.pdf",
+    "filename": "boleto-123.pdf",
+    "mimetype": "application/pdf",
+    "caption": "Segue o boleto da fatura 123."
+  }
 }
+```
+
+Chamada direta equivalente no gateway (útil para testar antes de montar a automação):
+
+```bash
+curl -s -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{
+    "to":"5511999998888",
+    "type":"document",
+    "url":"https://storage.woorkspace.com.br/boletos/123.pdf",
+    "filename":"boleto-123.pdf",
+    "mimetype":"application/pdf",
+    "caption":"Segue o boleto da fatura 123."
+  }' \
+  "$BASE/api/v1/messages/media" | jq
 ```
 
 Regras: a URL precisa ser **https pública** (sem IP interno), o arquivo até **16 MiB**, e o
 download/upload tem até 45 s no gateway — porém a operação `send_media` do runner tem
-`timeout_ms: 15000` (15 s, o teto da faixa `500..15000`). Na prática, mídia grande/lenta pode
-estourar o timeout do runner: prefira `send_link` para arquivos grandes ou reduza a mídia.
+`timeout_ms: 15000` (15 s). Na prática, mídia grande/lenta pode estourar o timeout do runner:
+prefira `send_link` para arquivos grandes ou reduza a mídia.
+
+#### B) Artefato gerado no woorkspace (relatório)
+
+1. Gere o artefato com a ação **`render_artifact`**:
+
+   ```json
+   {
+     "action": "render_artifact",
+     "template_id": "<template do relatório>",
+     "input": { "cliente_id": "{{cliente.id}}" },
+     "title": "Relatório do cliente",
+     "filename": "relatorio.pdf",
+     "share": true
+   }
+   ```
+
+2. Entregue de uma das duas formas:
+
+   **B1 — `deliver_artifact` com `send_media`** (o gateway recebe `artifact_url`):
+
+   ```json
+   {
+     "action": "deliver_artifact",
+     "artifact_id": "{{<node_id>.artifact_id}}",
+     "integration_id": "<id da integração WhatsApp>",
+     "operation": "send_media",
+     "format": "pdf",
+     "input": {
+       "to": "{{contato.telefone}}",
+       "type": "document",
+       "filename": "relatorio.pdf",
+       "caption": "Segue o relatório."
+     },
+     "url_field": "artifact_url"
+   }
+   ```
+
+   `url_field` é opcional; o padrão é **`artifact_url`**.
+
+   **B2 — `call_operation` com `send_link`** (recomendado para relatório):
+
+   ```json
+   {
+     "action": "call_operation",
+     "integration_id": "<id da integração WhatsApp>",
+     "operation": "send_link",
+     "input": {
+       "to": "{{contato.telefone}}",
+       "url": "{{<node_id>.public_url}}",
+       "text": "Segue o link do relatório."
+     }
+   }
+   ```
+
+   O `public_url` é o link público do artefato; enviar o link evita o limite de 15 s e a expiração
+   curta da URL pré-assinada.
+
+> **Aviso honesto sobre `deliver_artifact`:** o arquivo entregue é a versão do artefato (HTML) com
+> URL pré-assinada de **30 min**. Para entregar **PDF**, é preciso exportar o artefato — recurso
+> ainda **não ligado à entrega** — ou enviar o link público (`send_link`). Não prometa PDF via
+> `deliver_artifact` sem esse ajuste.
 
 ### Lote de lembretes (`send_bulk`)
 
@@ -330,10 +463,10 @@ variável da automação e use como `since` na próxima execução (polling incr
 
 - Em regra com gatilho `webhook_received`, sempre filtre `$webhook.type eq message.received`
   antes de responder (evita loop com recibos; veja [Evite loop](#3-evite-loop-de-respostas-condição-obrigatória-na-regra)).
-- Comece com `get_status` antes de um lote grande; aborte se `whatsapp.state != "connected"`.
+- Comece com `z_get_status` antes de um lote grande; aborte se `whatsapp.state != "connected"`.
 - Trate `429`/`503` com retentativa/backoff e `409`/`422` como erro definitivo.
 - Não dispare a mesma mensagem para o mesmo número em rajada; agrupe e use intervalo.
-- Registre o `id` retornado e consulte `get_message` para acompanhar entrega/leitura.
+- Registre o `id` retornado e consulte `z_get_message` para acompanhar entrega/leitura.
 
 ---
 
@@ -544,7 +677,7 @@ mesma entrega mantêm o valor). O `id` do envelope identifica o evento, mas um n
 
 Fila e retentativa (lado do gateway): entrega a cada 2 s, até **8 tentativas** com backoff
 5 s → 20 min; depois disso o evento é descartado com erro registrado. Entregas concluídas são
-purgadas após 7 dias. Acompanhe `counters.webhooks_pending` em `get_status`.
+purgadas após 7 dias. Acompanhe `counters.webhooks_pending` em `z_get_status`.
 
 ### 7. Testar a ponta a ponta
 
@@ -647,8 +780,9 @@ python ops/build_integration_manifest.py \
 make integration-verify   # valida o resultado final
 ```
 
-Depois de alterar o manifesto, **reimporte/atualize a integração no woorkspace** e confira o
-segredo `WHATSAPP_API_KEY` e o `base_url`.
+Depois de alterar o manifesto, **reimporte/atualize a integração no woorkspace** (veja
+[Reimportar a integração](#reimportar-a-integração-novo-manifesto)), confira o segredo
+`WHATSAPP_API_KEY`/`base_url` e inicie uma **nova conversa** com o Copilot.
 
 ---
 
@@ -657,7 +791,8 @@ segredo `WHATSAPP_API_KEY` e o `base_url`.
 | Sintoma | Causa provável | O que fazer |
 | --- | --- | --- |
 | Importação por URL falha | Woorkspace não alcança o gateway, TLS inválido ou URL errada | Teste `curl https://<host>/openapi.yaml` de fora; confira o certificado; importe o JSON do manifesto como alternativa |
-| Operações faltando/apenas algumas | OpenAPI diferente do manifesto | Rode `make integration-verify`, reimporte; confira se o domínio em `servers[0].url` é o correto |
+| Operações faltando/apenas algumas | OpenAPI/manifesto antigos | Rode `make integration-verify`, reimporte o manifesto novo; confira se o domínio em `servers[0].url` é o correto |
+| Copilot diz que a integração “não tem operação X” (ex.: `send_media`) | Brief com no máximo 6 operações, truncamento silencioso ou conversa antiga | (a) confirme que a integração foi reimportada com o manifesto novo (`z_*` e `send_media`); (b) abra uma **nova conversa**; (c) consulte `integration.list` ou o editor de automação, que listam todas as operações |
 | `401 UNAUTHORIZED` no teste | Segredo ausente/nome errado/valor diferente | Confira o segredo `WHATSAPP_API_KEY`; compare com `GATEWAY_API_KEYS`; veja `request_id` nos logs |
 | `409 WHATSAPP_NOT_PAIRED` | Número não pareado | Abra `/ui`, escaneie o QR ou use `/api/v1/pairing/phone` |
 | `503 WHATSAPP_NOT_CONNECTED` | Sessão pareada, mas offline | Aguarde a reconexão automática; verifique `/api/v1/status` e logs; se persistir, pareie de novo |
@@ -672,13 +807,19 @@ segredo `WHATSAPP_API_KEY` e o `base_url`.
 | Eventos duplicados | Retentativa/entrega “at least once” | Deduplique por `X-Woo-Delivery` |
 | Mensagem recebida não aparece | `since` avançado, ou mensagem de grupo/broadcast ignorada | Revise o filtro; consulte sem `since` e confira `is_group` |
 
+> **Nunca cole a API key no chat do Copilot.** O segredo `WHATSAPP_API_KEY` deve ficar apenas no
+> segredo da integração; o Copilot recusa e alerta sobre vazamento. Se a chave tiver sido exposta
+> em uma conversa/chat, considere-a vazada e **rotacione** seguindo
+> [OPERAÇÃO › Rotação de segredos](OPERACAO.md#6-rotação-de-segredos).
+
 ---
 
 ## Checklist de ativação
 
 - [ ] Gateway online por HTTPS (`/healthz`, `/openapi.yaml` acessíveis).
-- [ ] Número pareado (`get_status` com `state: connected`).
-- [ ] Integração importada com **11 operações**.
+- [ ] Número pareado (`z_get_status` com `state: connected`).
+- [ ] Integração importada/reimportada com **11 operações** (`z_*` e `artifact_url`).
+- [ ] Nova conversa iniciada com o Copilot após a reimportação.
 - [ ] Segredo `WHATSAPP_API_KEY` configurado e testado.
 - [ ] `send_text` de teste chegou ao celular.
 - [ ] Regra de resposta (`webhook_received`) com condição `$webhook.type` **eq**

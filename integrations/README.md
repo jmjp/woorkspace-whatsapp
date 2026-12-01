@@ -38,26 +38,38 @@ Manifesto resumido:
 
 | Operação | Método e rota | Uso |
 | --- | --- | --- |
-| `get_status` | `GET /api/v1/status` | diagnóstico da conexão e contadores |
-| `get_pairing` | `GET /api/v1/pairing` | estado do pareamento/QR |
-| `start_pairing` | `POST /api/v1/pairing/start` | reiniciar QR |
-| `send_text` | `POST /api/v1/messages/text` | lembretes/avisos |
-| `send_link` | `POST /api/v1/messages/link` | cobranças/links |
-| `send_media` | `POST /api/v1/messages/media` | imagem/vídeo/áudio/documento |
-| `send_bulk` | `POST /api/v1/messages/bulk` | lote (até 50) |
-| `get_message` | `GET /api/v1/messages/{id}` | status e recibos |
 | `check_number` | `GET /api/v1/contacts/check` | número tem WhatsApp? |
 | `list_inbox` | `GET /api/v1/inbox` | mensagens recebidas (polling) |
-| `test_webhook` | `POST /api/v1/webhooks/test` | testar entrega de webhook |
+| `send_bulk` | `POST /api/v1/messages/bulk` | lote (até 50) |
+| `send_link` | `POST /api/v1/messages/link` | cobranças/links |
+| `send_media` | `POST /api/v1/messages/media` | imagem/vídeo/áudio/documento; aceita `url` ou `artifact_url` |
+| `send_text` | `POST /api/v1/messages/text` | lembretes/avisos |
+| `z_get_message` | `GET /api/v1/messages/{id}` | status e recibos |
+| `z_get_pairing` | `GET /api/v1/pairing` | estado do pareamento/QR |
+| `z_start_pairing` | `POST /api/v1/pairing/start` | reiniciar QR |
+| `z_get_status` | `GET /api/v1/status` | diagnóstico da conexão e contadores |
+| `z_test_webhook` | `POST /api/v1/webhooks/test` | testar entrega de webhook |
+
+A ordem acima é a ordem do `op_id` e a que o **brief do Copilot** vê. O brief entrega no máximo
+**6 operações por integração** e não avisa quando trunca (`briefOperationLimit` no
+`woorkspace-backend`); por isso as operações administrativas têm prefixo `z_` e ficam depois das 6
+de automação — incluindo `send_media`, que antes ficava de fora. As **rotas HTTP e os labels não
+mudaram**, só os IDs. Para ver todas as operações, use `integration.list` ou o editor de
+automação; após reimportar, inicie uma **nova conversa** com o Copilot.
 
 Cada operação declara `output` com o envelope `{ "data": ... }`, um `timeout_ms` e um
 `rate_limit_per_min` aplicado pelo runner do woorkspace. Valores atuais:
 
-- `timeout_ms`: `send_text`/`send_link`/`check_number`/`list_inbox` = 10 s; `send_media`/
-  `send_bulk` = 15 s; `get_status`/`get_pairing`/`start_pairing`/`get_message`/`test_webhook` =
-  8 s;
-- `rate_limit_per_min`: 60 no texto/link/check, 20 em mídia, 6 em lote, 120 no inbox/consulta de
-  mensagem, 30 em status, 10 em pareamento, 3 no `start_pairing` e 5 no `test_webhook`.
+- `timeout_ms`: `check_number`/`list_inbox`/`send_link`/`send_text` = 10 s; `send_media`/
+  `send_bulk` = 15 s; `z_get_message`/`z_get_pairing`/`z_start_pairing`/`z_get_status`/
+  `z_test_webhook` = 8 s;
+- `rate_limit_per_min`: 60 no check/texto/link, 120 no inbox e `z_get_message`, 6 no lote, 20 em
+  mídia, 30 em `z_get_status`, 10 em `z_get_pairing`, 3 em `z_start_pairing` e 5 em
+  `z_test_webhook`.
+
+`send_media` aceita `artifact_url` como alias de `url` — é o campo injetado por
+`deliver_artifact` (URL pré-assinada, 30 min). Inputs: `to`, `type`, `url`, `artifact_url`,
+`base64`, `mimetype?`, `filename?`, `caption?`.
 
 As operações de **pareamento por código** e **logout** não fazem parte da integração (são
 operacionais, via `/ui` ou curl). O detalhamento de timeouts/limites está em
@@ -121,7 +133,10 @@ segredo `WHATSAPP_API_KEY`. Passo a passo completo:
   `servers[0].url`; a URL base pode ser sobrescrita na importação).
 - **Pelo JSON:** cole o conteúdo de `woorkspace-integration.json` ao criar a integração.
 
-Configuração e testes: [`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO-WOORKSPACE.md).
+Se a integração já existe, **substitua o manifesto** pelo JSON novo (ou crie uma nova): o segredo
+`WHATSAPP_API_KEY` continua o mesmo. Depois inicie uma **nova conversa** com o Copilot — o brief é
+montado por turno e conversas antigas podem manter os IDs/operações velhas. Passo a passo:
+[`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO-WOORKSPACE.md).
 
 ## Domínio e versionamento
 

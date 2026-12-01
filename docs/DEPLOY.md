@@ -327,6 +327,9 @@ Cuidados:
 - Rode com **uma única réplica/instância**. Duas instâncias com o mesmo `/data` disputam a sessão
   do WhatsApp e provocam `StreamReplaced` (o WhatsApp derruba um dos dispositivos).
 - Se a atualização mexer em domínio/OpenAPI, veja [Mudança de domínio](#mudança-de-domínio).
+- Se a atualização mudar o **manifesto/OpenAPI da integração** (ex.: IDs `z_*` e `artifact_url`),
+  reimporte o manifesto no woorkspace, confira o segredo `WHATSAPP_API_KEY` e inicie uma **nova
+  conversa** com o Copilot ([como reimportar](INTEGRACAO-WOORKSPACE.md#reimportar-a-integração-novo-manifesto)).
 - A versão exibida em `/healthz` e `/api/v1/status` depende do build arg `VERSION`.
   - Pelo **`deploy.py`**, o build arg é enviado como `VERSION=<state.version>` (o estado começa
     com `1.0.0`), então a imagem mostra `1.0.0` por padrão; para outra versão, ajuste o estado ou

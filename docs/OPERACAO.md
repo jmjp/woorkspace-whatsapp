@@ -267,7 +267,7 @@ sqlite3 /tmp/gateway.db \
 Regras práticas:
 
 - evento descartado após 8 tentativas **não é reenfileirado automaticamente**; para recuperar o
-  conteúdo, use `list_inbox`/`get_message` do período ou gere um novo evento a partir da origem;
+  conteúdo, use `list_inbox`/`z_get_message` do período ou gere um novo evento a partir da origem;
 - não edite a fila manualmente em produção sem parar o gateway; fluxos concorrentes podem perder
   ou duplicar entregas;
 - se o receptor ficou fora por muito tempo, pode haver perda após ~50 min de retentativas — monitore
@@ -326,7 +326,7 @@ O gateway aceita **várias chaves** separadas por vírgula, o que permite rotaç
 2. No gateway: `GATEWAY_API_KEYS=<nova>,<antiga>` e **deploy** (reinício necessário; a sessão do
    WhatsApp é preservada).
 3. No woorkspace: atualize o segredo `WHATSAPP_API_KEY` da integração para a nova chave.
-4. Valide `get_status` e um envio de teste.
+4. Valide `z_get_status` e um envio de teste.
 5. Remova a chave antiga: `GATEWAY_API_KEYS=<nova>` e **deploy**.
 6. Procure nos logs por `401` de consumidores que ainda usavam a chave antiga.
 
@@ -492,7 +492,7 @@ depois de ~50 min, `webhook descartado após 8 tentativas`.
 vezes. Falhas transitórias (ex.: HTTP `502` do receptor) são esperadas e voltam pela fila — no
 incidente, um `webhook.test` falhou duas vezes e foi entregue na 3ª tentativa; confira os logs
 `webhook entregue` (com `attempts`). Se os eventos já foram descartados, recupere o conteúdo via
-`list_inbox`/`get_message` do período ou reprocesse a origem. Alternativa de contingência:
+`list_inbox`/`z_get_message` do período ou reprocesse a origem. Alternativa de contingência:
 `list_inbox` por polling enquanto o receiver é ajustado.
 
 ### 7.6 Loop de respostas (mensagens em rajada)
@@ -577,7 +577,7 @@ Veja [DEPLOY › container sobe e reinicia](DEPLOY.md#container-sobe-e-reinicia-
 duplicata na origem da automação.
 
 **Ações:** deduplique no consumidor pelo `id` retornado/conteúdo; evite retentativas cegas em
-`send_*`; use `id` também para conciliar `get_message`. O gateway não oferece chave de
+`send_*`; use `id` também para conciliar `z_get_message`. O gateway não oferece chave de
 idempotência de envio.
 
 ### 7.10 Número banido ou temporariamente bloqueado

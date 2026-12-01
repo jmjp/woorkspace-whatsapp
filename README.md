@@ -260,19 +260,19 @@ gateway gera `req_...`. Ele aparece no header da resposta, no corpo de erro e no
 
 | Método | Rota | Operação no OpenAPI | O que faz |
 | --- | --- | --- | --- |
-| GET | `/api/v1/status` | `get_status` | Estado da sessão, versão, uptime, webhook e contadores |
-| GET | `/api/v1/pairing` | `get_pairing` | Snapshot do pareamento, incluindo QR em data URL |
-| POST | `/api/v1/pairing/start` | `start_pairing` | (Re)inicia o fluxo de QR — `202` |
+| GET | `/api/v1/status` | `z_get_status` | Estado da sessão, versão, uptime, webhook e contadores |
+| GET | `/api/v1/pairing` | `z_get_pairing` | Snapshot do pareamento, incluindo QR em data URL |
+| POST | `/api/v1/pairing/start` | `z_start_pairing` | (Re)inicia o fluxo de QR — `202` |
 | POST | `/api/v1/pairing/phone` | — | Pareamento por código de 8 dígitos — `200` |
 | POST | `/api/v1/pairing/logout` | — | Desconecta o número e permite parear outro — `202` |
 | POST | `/api/v1/messages/text` | `send_text` | Envia texto |
 | POST | `/api/v1/messages/link` | `send_link` | Envia link com prévia (texto + metadados) |
-| POST | `/api/v1/messages/media` | `send_media` | Envia imagem/vídeo/áudio/voice/documento por URL https ou base64 |
+| POST | `/api/v1/messages/media` | `send_media` | Envia imagem/vídeo/áudio/voice/documento por URL https, `artifact_url` ou base64 |
 | POST | `/api/v1/messages/bulk` | `send_bulk` | Envia até 50 textos em sequência, com resultado item a item |
-| GET | `/api/v1/messages/{id}` | `get_message` | Mensagem gravada + recibos de entrega/leitura |
+| GET | `/api/v1/messages/{id}` | `z_get_message` | Mensagem gravada + recibos de entrega/leitura |
 | GET | `/api/v1/contacts/check?phone=` | `check_number` | Verifica se o telefone tem WhatsApp |
 | GET | `/api/v1/inbox?since=&limit=` | `list_inbox` | Mensagens recebidas (polling incremental) |
-| POST | `/api/v1/webhooks/test` | `test_webhook` | Enfileira um evento de teste do webhook — `202` |
+| POST | `/api/v1/webhooks/test` | `z_test_webhook` | Enfileira um evento de teste do webhook — `202` |
 | GET | `/healthz` | — | Liveness (público) |
 | GET | `/readyz` | — | Readiness: banco acessível + estado do WhatsApp (público) |
 | GET | `/openapi.yaml` | — | OpenAPI 3.0.3 embutido (público) |
@@ -470,6 +470,21 @@ O woorkspace importa este gateway como uma integração `integration/v1`:
   8–15 s e limite de chamadas por operação);
 - Os dois formatos foram validados pelo **próprio importador/lint do módulo de Integrações** do
   woorkspace (`make integration-verify` executa esse lint).
+
+O **brief do Copilot** do woorkspace recebe no máximo **6 operações por integração**, ordenadas por
+`op_id`, e **não avisa quando trunca** (`briefOperationLimit` em
+`internal/modules/assistant/tools/brief.go` do woorkspace-backend). Por isso as 5 operações
+administrativas têm prefixo `z_` e ordenam depois das 6 operações úteis de automação:
+
+```text
+check_number, list_inbox, send_bulk, send_link, send_media, send_text,
+z_get_message, z_get_pairing, z_start_pairing, z_get_status, z_test_webhook
+```
+
+As rotas HTTP e os labels **não mudaram** — apenas os `operationId`/IDs da integração. As 6
+primeiras são exatamente o conjunto que o Copilot precisa ver, inclusive envio de arquivo
+(`send_media`, que também aceita `artifact_url` como alias de `url` para artefatos gerados no
+woorkspace). Se reimportar a integração, inicie uma **nova conversa** com o Copilot.
 
 Fluxo resumido: criar integração → importar OpenAPI (URL ou JSON do manifesto) → conferir as 11
 operações → configurar o segredo `WHATSAPP_API_KEY` com a API key do gateway → testar → usar a
