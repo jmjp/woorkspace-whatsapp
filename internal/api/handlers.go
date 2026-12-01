@@ -160,21 +160,28 @@ func (s *Server) sendLink(w http.ResponseWriter, r *http.Request) {
 // sendMedia envia imagem, vídeo, áudio ou documento.
 func (s *Server) sendMedia(w http.ResponseWriter, r *http.Request) {
 	var body struct {
-		To       string `json:"to"`
-		Type     string `json:"type"`
-		URL      string `json:"url"`
-		Base64   string `json:"base64"`
-		MIMEType string `json:"mimetype"`
-		Filename string `json:"filename"`
-		Caption  string `json:"caption"`
+		To          string `json:"to"`
+		Type        string `json:"type"`
+		URL         string `json:"url"`
+		ArtifactURL string `json:"artifact_url"`
+		Base64      string `json:"base64"`
+		MIMEType    string `json:"mimetype"`
+		Filename    string `json:"filename"`
+		Caption     string `json:"caption"`
 	}
 	// 4 MiB cobre base64 de até ~3 MiB mais o JSON.
 	if err := decodeJSON(w, r, 4<<20, &body); err != nil {
 		writeError(w, r, http.StatusBadRequest, CodeValidation, "corpo inválido: "+err.Error(), nil)
 		return
 	}
+	// `artifact_url` é o campo que a ação deliver_artifact do woorkspace injeta
+	// por padrão; ele é um alias de `url` para o mesmo download de mídia.
+	urlValue := strings.TrimSpace(body.URL)
+	if urlValue == "" {
+		urlValue = strings.TrimSpace(body.ArtifactURL)
+	}
 	input := wa.MediaInput{
-		Type: body.Type, URL: body.URL, Base64: body.Base64,
+		Type: body.Type, URL: urlValue, Base64: body.Base64,
 		MIMEType: body.MIMEType, Filename: body.Filename, Caption: body.Caption,
 	}
 	result, err := s.wa.SendMedia(r.Context(), body.To, input)

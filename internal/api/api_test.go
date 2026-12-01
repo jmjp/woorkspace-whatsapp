@@ -241,6 +241,26 @@ func TestSendText(t *testing.T) {
 	}
 }
 
+func TestSendMediaArtifactURL(t *testing.T) {
+	srv, fake, _ := newTestServer(t)
+	status, payload := doJSON(t, http.MethodPost, srv.URL+"/api/v1/messages/media", "test-key-1234567890",
+		`{"to":"5511999998888","type":"document","artifact_url":"https://files.example.com/relatorio.html","filename":"relatorio.html"}`)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %v", status, payload)
+	}
+	if len(fake.media) != 1 {
+		t.Fatalf("esperava 1 mídia, veio %d", len(fake.media))
+	}
+	// artifact_url é alias de url: o envio usa a URL injetada pela entrega de
+	// artefato do woorkspace.
+	if fake.media[0].URL != "https://files.example.com/relatorio.html" {
+		t.Fatalf("URL usada = %q", fake.media[0].URL)
+	}
+	if fake.media[0].Filename != "relatorio.html" {
+		t.Fatalf("filename = %q", fake.media[0].Filename)
+	}
+}
+
 func TestSendBulkLimits(t *testing.T) {
 	srv, fake, _ := newTestServer(t)
 	body := `{"messages":[{"to":"1","text":"a"},{"to":"2","text":"b"}],"interval_ms":50}`

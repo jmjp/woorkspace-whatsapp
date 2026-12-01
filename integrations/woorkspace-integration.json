@@ -331,6 +331,12 @@
       "input": {
         "additionalProperties": false,
         "properties": {
+          "artifact_url": {
+            "description": "Campo injetado automaticamente pela ação `deliver_artifact`\ndo woorkspace (URL pré-assinada do artefato, 30 min). Também\nfunciona como alternativa a `url` quando chamado manualmente.",
+            "title": "URL do artefato (alias de url)",
+            "type": "string",
+            "x-woo-in": "body"
+          },
           "base64": {
             "description": "Alternativa à URL; máximo de 3 MiB de base64",
             "title": "Conteúdo em base64",
@@ -488,7 +494,7 @@
       "rate_limit_per_min": 60
     },
     {
-      "id": "get_message",
+      "id": "z_get_message",
       "input": {
         "additionalProperties": false,
         "properties": {
@@ -571,7 +577,7 @@
       "rate_limit_per_min": 120
     },
     {
-      "id": "get_pairing",
+      "id": "z_get_pairing",
       "input": {
         "additionalProperties": false,
         "properties": {},
@@ -625,7 +631,7 @@
       "rate_limit_per_min": 10
     },
     {
-      "id": "start_pairing",
+      "id": "z_start_pairing",
       "input": {
         "additionalProperties": false,
         "properties": {},
@@ -655,7 +661,7 @@
       "rate_limit_per_min": 3
     },
     {
-      "id": "get_status",
+      "id": "z_get_status",
       "input": {
         "additionalProperties": false,
         "properties": {},
@@ -740,7 +746,7 @@
       "rate_limit_per_min": 30
     },
     {
-      "id": "test_webhook",
+      "id": "z_test_webhook",
       "input": {
         "additionalProperties": false,
         "properties": {},

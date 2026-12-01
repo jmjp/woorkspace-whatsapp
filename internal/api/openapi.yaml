@@ -20,7 +20,7 @@ security:
 paths:
   /api/v1/status:
     get:
-      operationId: get_status
+      operationId: z_get_status
       summary: Status da conexão do WhatsApp
       description: Informa se o número está pareado, conectado e quais contadores existem.
       responses:
@@ -176,6 +176,13 @@ paths:
                   type: string
                   title: URL pública da mídia
                   description: https obrigatório (exceto em testes locais)
+                artifact_url:
+                  type: string
+                  title: URL do artefato (alias de url)
+                  description: |
+                    Campo injetado automaticamente pela ação `deliver_artifact`
+                    do woorkspace (URL pré-assinada do artefato, 30 min). Também
+                    funciona como alternativa a `url` quando chamado manualmente.
                 base64:
                   type: string
                   title: Conteúdo em base64
@@ -269,7 +276,7 @@ paths:
                             code: {type: string}
   /api/v1/messages/{id}:
     get:
-      operationId: get_message
+      operationId: z_get_message
       summary: Consultar mensagem e recibos
       description: Devolve a mensagem gravada e o histórico de entrega/leitura.
       parameters:
@@ -390,7 +397,7 @@ paths:
                             wa_timestamp: {type: string, format: date-time}
   /api/v1/pairing:
     get:
-      operationId: get_pairing
+      operationId: z_get_pairing
       summary: Estado do pareamento e QR atual
       description: |
         Devolve o estado da sessão e, quando estiver aguardando pareamento, o QR
@@ -419,7 +426,7 @@ paths:
                           expires_at: {type: string, format: date-time}
   /api/v1/pairing/start:
     post:
-      operationId: start_pairing
+      operationId: z_start_pairing
       summary: Reiniciar o pareamento por QR
       responses:
         "202":
@@ -436,7 +443,7 @@ paths:
                       state: {type: string}
   /api/v1/webhooks/test:
     post:
-      operationId: test_webhook
+      operationId: z_test_webhook
       summary: Enfileirar um evento de teste do webhook
       description: Ajuda a validar a entrega para o receptor de webhooks do woorkspace.
       responses:

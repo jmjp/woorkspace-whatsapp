@@ -1,5 +1,5 @@
 {
-  "get_status": {
+  "z_get_status": {
     "data": {
       "gateway": {
         "version": "1.0.0",
@@ -69,7 +69,7 @@
       ]
     }
   },
-  "get_message": {
+  "z_get_message": {
     "data": {
       "message": {
         "id": "3EB0A1B2C3D4E5F6",
@@ -115,7 +115,7 @@
       ]
     }
   },
-  "get_pairing": {
+  "z_get_pairing": {
     "data": {
       "state": "pairing",
       "connected": false,
@@ -128,14 +128,14 @@
       }
     }
   },
-  "start_pairing": {
+  "z_start_pairing": {
     "data": {
       "state": "pairing",
       "connected": false,
       "logged_in": false
     }
   },
-  "test_webhook": {
+  "z_test_webhook": {
     "data": {
       "enqueued": true
     }
