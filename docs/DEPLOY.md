@@ -328,11 +328,13 @@ Cuidados:
   do WhatsApp e provocam `StreamReplaced` (o WhatsApp derruba um dos dispositivos).
 - Se a atualização mexer em domínio/OpenAPI, veja [Mudança de domínio](#mudança-de-domínio).
 - Se a atualização mudar o **manifesto/OpenAPI/schema da integração** (ex.: IDs `z_*`,
-  `artifact_url` e o input `content` do `send_media`), reimporte o manifesto no woorkspace,
-  confira o segredo `WHATSAPP_API_KEY` e inicie uma **nova conversa** com o Copilot. A automação
-  valida o payload contra o **schema da integração**; sem reimportar, campos novos como `content`
-  falham e campos desconhecidos são rejeitados (`additionalProperties: false`).
-  ([como reimportar](INTEGRACAO-WOORKSPACE.md#reimportar-a-integração-novo-manifesto)).
+  `artifact_url` e o input `content` do `send_media`), clique em **Sincronizar OpenAPI** na
+  integração existente (ou peça ao Copilot), confira o segredo `WHATSAPP_API_KEY` e inicie uma
+  **nova conversa** com o Copilot. A sincronização mantém o mesmo `integration_id`; a automação
+  valida o payload contra o **schema salvo na integração**, então sem sincronizar campos novos
+  como `content` falham e campos desconhecidos são rejeitados
+  (`additionalProperties: false`).
+  ([como sincronizar](INTEGRACAO-WOORKSPACE.md#sincronizar-o-contrato-openapi-na-integração-existente)).
 - A versão exibida em `/healthz` e `/api/v1/status` depende do build arg `VERSION`.
   - Pelo **`deploy.py`**, o build arg é enviado como `VERSION=<state.version>` (o estado começa
     com `1.0.0`), então a imagem mostra `1.0.0` por padrão; para outra versão, ajuste o estado ou
@@ -465,7 +467,7 @@ o domínio no Dokploy:
    regenere pelo importador (veja
    [INTEGRAÇÃO › Regenerar e validar](INTEGRACAO-WOORKSPACE.md#regenerar-e-validar-o-manifesto)).
 6. Rode `make integration-verify`, commit, push e deploy.
-7. No woorkspace, reimporte/atualize a integração e confira o `base_url`.
+7. No woorkspace, clique em **Sincronizar OpenAPI** na integração e confira o `base_url`.
 8. Opcional: mantenha o domínio antigo respondendo por um período (redirect/alias) durante a
    migração.
 

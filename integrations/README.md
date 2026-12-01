@@ -55,7 +55,7 @@ A ordem acima é a ordem do `op_id` e a que o **brief do Copilot** vê. O brief 
 `woorkspace-backend`); por isso as operações administrativas têm prefixo `z_` e ficam depois das 6
 de automação — incluindo `send_media`, que antes ficava de fora. As **rotas HTTP e os labels não
 mudaram**, só os IDs. Para ver todas as operações, use `integration.list` ou o editor de
-automação; após reimportar, inicie uma **nova conversa** com o Copilot.
+automação; após sincronizar o contrato, inicie uma **nova conversa** com o Copilot.
 
 Cada operação declara `output` com o envelope `{ "data": ... }`, um `timeout_ms` e um
 `rate_limit_per_min` aplicado pelo runner do woorkspace. Valores atuais:
@@ -124,8 +124,9 @@ python ops/build_integration_manifest.py \
 make integration-verify
 ```
 
-Depois de regenerar, **reimporte/atualize a integração no woorkspace** e confira o `base_url` e o
-segredo `WHATSAPP_API_KEY`. Passo a passo completo:
+Depois de regenerar, **sincronize o contrato na integração** do woorkspace (botão **Sincronizar
+OpenAPI** ou Copilot `integration.sync_openapi`) e confira o `base_url` e o segredo
+`WHATSAPP_API_KEY`. Passo a passo completo:
 [`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO-WOORKSPACE.md).
 
 ## Importar no woorkspace
@@ -134,18 +135,24 @@ segredo `WHATSAPP_API_KEY`. Passo a passo completo:
   `servers[0].url`; a URL base pode ser sobrescrita na importação).
 - **Pelo JSON:** cole o conteúdo de `woorkspace-integration.json` ao criar a integração.
 
-Se a integração já existe, **substitua o manifesto** pelo JSON novo (ou crie uma nova): o segredo
-`WHATSAPP_API_KEY` continua o mesmo. Os inputs da integração são **fechados**
-(`additionalProperties: false`), então mudanças de schema (ex.: `content` em `send_media`) também
-exigem reimportar o manifesto; campos desconhecidos falham na automação. Depois inicie uma **nova
-conversa** com o Copilot — o brief é montado por turno e conversas antigas podem manter os
-IDs/operações velhas. Passo a passo:
+Se a integração já existe, use **Sincronizar OpenAPI** na tela da integração (ou peça ao Copilot
+`integration.sync_openapi`): a sincronização mantém o mesmo `integration_id`, slug/nome,
+auth/segredo (`WHATSAPP_API_KEY`), variáveis e políticas por operação, e atualiza `operations`,
+`base_url`, `version` e `description`. Na primeira vez, se a integração não tiver `source_url`
+salva, o modal pede a URL do OpenAPI; depois o botão funciona direto.
+
+Os inputs da integração são **fechados** (`additionalProperties: false`), então mudanças de
+schema (ex.: `content` em `send_media`) exigem essa sincronização; campos desconhecidos falham na
+automação. Depois inicie uma **nova conversa** com o Copilot — o brief é montado por turno e
+conversas antigas podem manter os IDs/operações velhas. Reimportar manualmente/substituir o
+manifesto **continua possível**, mas não é necessário. Passo a passo:
 [`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO-WOORKSPACE.md).
 
 ## Domínio e versionamento
 
 - `base_url` deve ser a URL pública HTTPS do gateway. Se o domínio mudar, atualize **também**
-  `servers[0].url` em `internal/api/openapi.yaml` e regenere o manifesto
+  `servers[0].url` em `internal/api/openapi.yaml`, regenere o manifesto e **sincronize o OpenAPI**
+  na integração existente
   ([`../docs/DEPLOY.md#mudança-de-domínio`](../docs/DEPLOY.md#mudança-de-domínio)).
 - `version` acompanha o contrato (`1.0.0`). Mudanças incompatíveis em campos de entrada/saída
   devem subir a versão e ser coordenadas com as automações.
