@@ -36,7 +36,7 @@ esse lint contra o repositório do woorkspace (veja
 | `list_inbox` | `GET /api/v1/inbox` | `since?`, `limit?` | `messages[]`, `count`, `next_since` |
 | `send_bulk` | `POST /api/v1/messages/bulk` | `messages[]` (`to`, `text`), `interval_ms?` | `sent`, `failed`, `results[]` |
 | `send_link` | `POST /api/v1/messages/link` | `to`, `url`, `title?`, `description?`, `text?` | `id`, `to`, `chat_jid`, `status`, `timestamp` |
-| `send_media` | `POST /api/v1/messages/media` | `to`, `type`, `url`, `artifact_url`, `base64`, `mimetype?`, `filename?`, `caption?` | `id`, `to`, `chat_jid`, `type`, `status`, `timestamp` |
+| `send_media` | `POST /api/v1/messages/media` | `to`, `type?` (default `document`), `url`, `artifact_url`, `base64`, `content`, `mimetype?`, `filename?`, `caption?` | `id`, `to`, `chat_jid`, `type`, `status`, `timestamp` |
 | `send_text` | `POST /api/v1/messages/text` | `to`, `text` | `id`, `to`, `chat_jid`, `phone`, `status`, `timestamp` |
 | `z_get_message` | `GET /api/v1/messages/{id}` | `id` (path) | `message`, `receipts[]` |
 | `z_get_pairing` | `GET /api/v1/pairing` | — | `state`, `logged_in`, `phone`, `qr` |
@@ -136,8 +136,8 @@ O manifesto tem esta identidade:
 
 ### Reimportar a integração (novo manifesto)
 
-O manifesto mudou (IDs `z_*` e `artifact_url`), então uma integração já existente precisa ser
-atualizada:
+O manifesto mudou (IDs `z_*`, `artifact_url` e o input `content` do `send_media`), então uma
+integração já existente precisa ser atualizada:
 
 1. Abra a integração no woorkspace e **substitua o manifesto** colando o conteúdo atual de
    [`integrations/woorkspace-integration.json`](../integrations/woorkspace-integration.json)
@@ -149,7 +149,8 @@ atualizada:
    pode manter a informação velha (sem `send_media`, IDs antigos).
 
 Se preferir reimportar pelo OpenAPI, use a URL `https://<host>/openapi.yaml` da versão nova — os
-`operationId` já vêm com `z_*` e `send_media` com `artifact_url`.
+`operationId` já vêm com `z_*` e `send_media` com `artifact_url`, `content` e `type` opcional
+(default `document`).
 
 ### Conferir as operações
 
@@ -159,7 +160,8 @@ Depois de importar:
   `send_link`, `send_media`, `send_text`, `z_get_message`, `z_get_pairing`, `z_start_pairing`,
   `z_get_status`, `z_test_webhook`;
 - cada operação deve exibir os campos de entrada e o schema de saída (envelope `{ "data": ... }`);
-- `send_media` deve listar também `artifact_url` (alias de `url`, usado por `deliver_artifact`);
+- `send_media` deve listar também `artifact_url` (alias de `url`, usado por `deliver_artifact`) e
+  `content` (texto/HTML inline, até 2 MiB), com `type` opcional (default `document`);
 - nenhuma operação deve estar marcada como “não suportada”/com aviso de conversão;
 - o Copilot/brief lista no máximo 6: as 6 primeiras da ordem acima; para ver todas, use
   `integration.list` ou o editor de automação.
@@ -319,13 +321,14 @@ metadados opcionais; quando `text` é omitido, a própria URL é enviada como te
 
 ### Enviar arquivo e artefato
 
-`send_media` aceita **`url`** (URL pública do arquivo) ou **`artifact_url`**, que é o campo que a
-ação `deliver_artifact` do woorkspace injeta por padrão (URL pré-assinada do artefato, validade de
-**30 min**). `artifact_url` é um **alias de `url`**; use um dos dois, não os dois. Também é possível
-enviar `base64`.
+`send_media` aceita **`url`** (URL pública do arquivo), **`artifact_url`** (campo que a ação
+`deliver_artifact` do woorkspace injeta por padrão; URL pré-assinada do artefato, validade de
+**30 min**), **`base64`** ou **`content`** (texto/HTML inline). `artifact_url` é um **alias de
+`url`**; use um dos dois, não os dois.
 
-Inputs: `to`, `type` (obrigatórios), `url`, `artifact_url`, `base64`, `mimetype?`, `filename?`,
-`caption?`.
+Inputs: `to` (**único obrigatório**), `type?` (default **`document`**), `url`, `artifact_url`,
+`base64`, `content`, `mimetype?`, `filename?`, `caption?`. `content` tem limite de **2 MiB**
+(acima disso: `413 PAYLOAD_TOO_LARGE`); para arquivos maiores ou binários, use `url`.
 
 #### A) Arquivo por URL (PDF, planilha, imagem)
 
@@ -427,6 +430,46 @@ prefira `send_link` para arquivos grandes ou reduza a mídia.
 > URL pré-assinada de **30 min**. Para entregar **PDF**, é preciso exportar o artefato — recurso
 > ainda **não ligado à entrega** — ou enviar o link público (`send_link`). Não prometa PDF via
 > `deliver_artifact` sem esse ajuste.
+
+#### C) Conteúdo gerado pela IA como documento (inline)
+
+Use `content` para enviar texto/HTML que a própria automação gerou, sem hospedar arquivo. O gateway
+converte o conteúdo em arquivo e envia como documento; `type` pode ser omitido (default
+`document`), e `filename`/`mimetype`/`caption` são os informados.
+
+```json
+{
+  "action": "call_operation",
+  "integration_id": "<id da integração WhatsApp>",
+  "operation": "send_media",
+  "input": {
+    "to": "{{contato.telefone}}",
+    "content": "{{<node>.text}}",
+    "filename": "resumo-diario.html",
+    "mimetype": "text/html",
+    "caption": "Resumo diário gerado pela IA."
+  }
+}
+```
+
+Chamada direta equivalente:
+
+```bash
+curl -s -H "X-API-Key: $KEY" -H 'Content-Type: application/json' \
+  -d '{
+    "to":"5511999998888",
+    "content":"<h1>Resumo diário</h1><p>...</p>",
+    "filename":"resumo-diario.html",
+    "mimetype":"text/html",
+    "caption":"Resumo diário gerado pela IA."
+  }' \
+  "$BASE/api/v1/messages/media" | jq
+```
+
+- `to` continua **obrigatório**;
+- `content` é alternativa a `url`/`artifact_url`/`base64` (não envie mais de uma fonte);
+- limite de **2 MiB**; acima disso o gateway responde `413 PAYLOAD_TOO_LARGE` — para arquivos
+  maiores ou binários, use `url` (arquivo hospedado/publicado).
 
 ### Lote de lembretes (`send_bulk`)
 
@@ -796,9 +839,10 @@ Depois de alterar o manifesto, **reimporte/atualize a integração no woorkspace
 | `401 UNAUTHORIZED` no teste | Segredo ausente/nome errado/valor diferente | Confira o segredo `WHATSAPP_API_KEY`; compare com `GATEWAY_API_KEYS`; veja `request_id` nos logs |
 | `409 WHATSAPP_NOT_PAIRED` | Número não pareado | Abra `/ui`, escaneie o QR ou use `/api/v1/pairing/phone` |
 | `503 WHATSAPP_NOT_CONNECTED` | Sessão pareada, mas offline | Aguarde a reconexão automática; verifique `/api/v1/status` e logs; se persistir, pareie de novo |
+| `INPUT_INVALID: Entrada inválida` no teste da operação | Schema da integração antigo/incompatível: campo desconhecido (ex.: `content` antes desta versão), `type` inválido/ausente em versão antiga, ou `to` ausente | Reimporte o manifesto novo e confira os inputs permitidos: `to`, `type` (opcional, default `document`), `url`, `artifact_url`, `base64`, `content`, `mimetype`, `filename`, `caption`. Os inputs são **fechados**: qualquer typo/campo extra falha |
 | `422 VALIDATION` | Campo desconhecido, telefone inválido, texto vazio, tipo de mídia inválido | Corrija o payload; o gateway rejeita campos não previstos no schema |
 | `429 RATE_LIMITED` | Limite local (240/min global e por chave) ou `rate_limit_per_min` do manifesto/runner | Respeite `Retry-After`; reduza volume; use `send_bulk` com intervalo |
-| `413 PAYLOAD_TOO_LARGE` | Mídia/base64 acima do limite | Use arquivo ≤ 16 MiB e base64 ≤ 3 MiB; prefira URL |
+| `413 PAYLOAD_TOO_LARGE` | Mídia/base64/`content` acima do limite | Use arquivo ≤ 16 MiB, base64 ≤ 3 MiB e `content` ≤ 2 MiB; prefira `url` |
 | `502 UPSTREAM_UNAVAILABLE` | Falha ao baixar/decodificar mídia | Confira URL https pública/status do host; pode ser retentável |
 | Timeout na operação | Chamada passou do `timeout_ms` da operação (8–15 s; `send_media`/`send_bulk` têm 15 s) | Use mídia menor/link; para lotes, divida em lotes menores |
 | Webhook retorna 401 | `X-Woo-Key` ausente/errada em `GATEWAY_WEBHOOK_HEADERS`, receiver revogado/desabilitado ou URL de outro receiver | Confira a chave `whk_...` no header, a URL e o estado do receiver; se a chave foi perdida, recrie o receiver e atualize o header |

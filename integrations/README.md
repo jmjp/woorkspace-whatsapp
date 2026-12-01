@@ -42,7 +42,7 @@ Manifesto resumido:
 | `list_inbox` | `GET /api/v1/inbox` | mensagens recebidas (polling) |
 | `send_bulk` | `POST /api/v1/messages/bulk` | lote (até 50) |
 | `send_link` | `POST /api/v1/messages/link` | cobranças/links |
-| `send_media` | `POST /api/v1/messages/media` | imagem/vídeo/áudio/documento; aceita `url` ou `artifact_url` |
+| `send_media` | `POST /api/v1/messages/media` | imagem/vídeo/áudio/documento; aceita `url`, `artifact_url`, `base64` ou `content` inline; `type` default `document` |
 | `send_text` | `POST /api/v1/messages/text` | lembretes/avisos |
 | `z_get_message` | `GET /api/v1/messages/{id}` | status e recibos |
 | `z_get_pairing` | `GET /api/v1/pairing` | estado do pareamento/QR |
@@ -68,8 +68,9 @@ Cada operação declara `output` com o envelope `{ "data": ... }`, um `timeout_m
   `z_test_webhook`.
 
 `send_media` aceita `artifact_url` como alias de `url` — é o campo injetado por
-`deliver_artifact` (URL pré-assinada, 30 min). Inputs: `to`, `type`, `url`, `artifact_url`,
-`base64`, `mimetype?`, `filename?`, `caption?`.
+`deliver_artifact` (URL pré-assinada, 30 min) — e `content` (texto/HTML inline, até 2 MiB, acima
+disso `413 PAYLOAD_TOO_LARGE`). Inputs: `to` (**único obrigatório**), `type?` (default
+`document`), `url`, `artifact_url`, `base64`, `content`, `mimetype?`, `filename?`, `caption?`.
 
 As operações de **pareamento por código** e **logout** não fazem parte da integração (são
 operacionais, via `/ui` ou curl). O detalhamento de timeouts/limites está em
@@ -134,8 +135,11 @@ segredo `WHATSAPP_API_KEY`. Passo a passo completo:
 - **Pelo JSON:** cole o conteúdo de `woorkspace-integration.json` ao criar a integração.
 
 Se a integração já existe, **substitua o manifesto** pelo JSON novo (ou crie uma nova): o segredo
-`WHATSAPP_API_KEY` continua o mesmo. Depois inicie uma **nova conversa** com o Copilot — o brief é
-montado por turno e conversas antigas podem manter os IDs/operações velhas. Passo a passo:
+`WHATSAPP_API_KEY` continua o mesmo. Os inputs da integração são **fechados**
+(`additionalProperties: false`), então mudanças de schema (ex.: `content` em `send_media`) também
+exigem reimportar o manifesto; campos desconhecidos falham na automação. Depois inicie uma **nova
+conversa** com o Copilot — o brief é montado por turno e conversas antigas podem manter os
+IDs/operações velhas. Passo a passo:
 [`../docs/INTEGRACAO-WOORKSPACE.md`](../docs/INTEGRACAO-WOORKSPACE.md).
 
 ## Domínio e versionamento

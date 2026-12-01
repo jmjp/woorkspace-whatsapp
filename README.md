@@ -267,7 +267,7 @@ gateway gera `req_...`. Ele aparece no header da resposta, no corpo de erro e no
 | POST | `/api/v1/pairing/logout` | — | Desconecta o número e permite parear outro — `202` |
 | POST | `/api/v1/messages/text` | `send_text` | Envia texto |
 | POST | `/api/v1/messages/link` | `send_link` | Envia link com prévia (texto + metadados) |
-| POST | `/api/v1/messages/media` | `send_media` | Envia imagem/vídeo/áudio/voice/documento por URL https, `artifact_url` ou base64 |
+| POST | `/api/v1/messages/media` | `send_media` | Envia imagem/vídeo/áudio/voice/documento por URL https, `artifact_url`, base64 ou `content` inline (2 MiB); `type` default `document` |
 | POST | `/api/v1/messages/bulk` | `send_bulk` | Envia até 50 textos em sequência, com resultado item a item |
 | GET | `/api/v1/messages/{id}` | `z_get_message` | Mensagem gravada + recibos de entrega/leitura |
 | GET | `/api/v1/contacts/check?phone=` | `check_number` | Verifica se o telefone tem WhatsApp |
@@ -483,8 +483,9 @@ z_get_message, z_get_pairing, z_start_pairing, z_get_status, z_test_webhook
 
 As rotas HTTP e os labels **não mudaram** — apenas os `operationId`/IDs da integração. As 6
 primeiras são exatamente o conjunto que o Copilot precisa ver, inclusive envio de arquivo
-(`send_media`, que também aceita `artifact_url` como alias de `url` para artefatos gerados no
-woorkspace). Se reimportar a integração, inicie uma **nova conversa** com o Copilot.
+(`send_media`, que aceita `artifact_url` como alias de `url`, `content` inline de até 2 MiB e tem
+`type` opcional com default `document`). Se reimportar a integração, inicie uma **nova conversa**
+com o Copilot.
 
 Fluxo resumido: criar integração → importar OpenAPI (URL ou JSON do manifesto) → conferir as 11
 operações → configurar o segredo `WHATSAPP_API_KEY` com a API key do gateway → testar → usar a

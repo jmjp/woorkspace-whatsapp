@@ -219,6 +219,7 @@ mensagens de erro e eventos; restrinja o acesso e a retenção.
 | --- | --- | --- |
 | Mídia (arquivo) | 16 MiB | `GATEWAY_MAX_MEDIA_BYTES` (1..64 MiB) |
 | Base64 de mídia | 3 MiB de string | constante `maxBase64MediaBytes` (código) |
+| Conteúdo inline (`content`) | 2 MiB | handler `sendMedia` (código; acima responde `413 PAYLOAD_TOO_LARGE`) |
 | Corpo do JSON de mídia | 4 MiB | handler `sendMedia` (código) |
 | Texto | 16.000 caracteres (runas) | `GATEWAY_MAX_TEXT_CHARS` |
 | Lote | 50 mensagens | `GATEWAY_MAX_BULK_ITEMS` |
@@ -464,6 +465,7 @@ falhando de forma repetida), pare a campanha e reduza o ritmo.
 - tamanho real do arquivo (após download) versus `GATEWAY_MAX_MEDIA_BYTES` (16 MiB);
 - base64: a string tem limite de 3 MiB (≈ 2,2 MiB de arquivo) e o corpo JSON de mídia tem limite
   de 4 MiB;
+- `content` (texto/HTML inline): limite de **2 MiB**; para arquivos maiores ou binários, use `url`;
 - o limite do WhatsApp também existe; arquivos muito grandes podem ser recusados.
 
 **Ações:** comprima/reduza a imagem, use PDFs menores, prefira `send_link` para arquivos grandes
@@ -656,7 +658,7 @@ ignorados (`info.Chat.Server == BroadcastServer`). Mensagens enviadas pelo próp
 | `409 WHATSAPP_NOT_PAIRED` | sem sessão | parear em `/ui` |
 | `409 CONFLICT` | webhook desligado (teste) ou estado inválido | configurar `GATEWAY_WEBHOOK_URL`/`SECRET` |
 | `422 VALIDATION` | entrada inválida | corrigir payload/telefone/texto/tipo |
-| `413 PAYLOAD_TOO_LARGE` | mídia/base64 grande | reduzir/comprimir ou usar link |
+| `413 PAYLOAD_TOO_LARGE` | mídia/base64/`content` grande | reduzir/comprimir, usar `url` ou link |
 | `429 RATE_LIMITED` | limite local ou do WhatsApp | respeitar `Retry-After`, reduzir volume |
 | `502 UPSTREAM_UNAVAILABLE` | falha ao baixar/decodificar mídia | conferir URL/rede; pode ser retentável |
 | `503 WHATSAPP_NOT_CONNECTED` | sessão offline | aguardar reconexão; ver §7.2 |
